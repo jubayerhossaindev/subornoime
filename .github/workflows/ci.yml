@@ -207,10 +207,6 @@ jobs:
           & $iscc /Q packaging/windows/suborno_installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 
-      - name: Test installer lifecycle
-        shell: pwsh
-        run: ./scripts/test-windows-installer.ps1
-
       - name: Create checksum and inspect signature
         shell: pwsh
         run: |
@@ -235,6 +231,10 @@ jobs:
             THIRD_PARTY_NOTICES.md
           if-no-files-found: error
           retention-days: 14
+
+      - name: Test installer lifecycle
+        shell: pwsh
+        run: ./scripts/test-windows-installer.ps1
 
       - name: Test Debug
         run: |
