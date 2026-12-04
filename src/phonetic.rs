@@ -665,7 +665,7 @@ fn alternatives_for(token: TokenDef) -> Vec<Vec<TokenDef>> {
                 find("h").expect("registered token"),
             ],
             vec![TokenDef {
-                input: "ch-alt",
+                input: "ch",
                 kind: TokenKind::Consonant,
                 output: "চ",
                 dependent: "",
@@ -673,7 +673,7 @@ fn alternatives_for(token: TokenDef) -> Vec<Vec<TokenDef>> {
         ],
         "sh" => vec![
             vec![TokenDef {
-                input: "sh-alt",
+                input: "sh",
                 kind: TokenKind::Consonant,
                 output: "ষ",
                 dependent: "",
@@ -760,7 +760,7 @@ fn process_token(
                 text,
                 state,
                 can_nukta,
-                !matches!(token.input, "R" | "Rh" | "Y" | "ch-alt" | "sh-alt"),
+                !matches!(token.input, "R" | "Rh" | "Y"),
             );
         }
         TokenKind::NasalNg => {
@@ -1030,14 +1030,12 @@ fn parse_internal(
             continue;
         }
 
-        let grapheme = UnicodeSegmentation::graphemes(rest, true)
-            .next()
-            .unwrap_or(rest);
-        text.push_str(grapheme);
+        let character = rest.chars().next().expect("offset is within the input");
+        text.push(character);
         state = ParserState::Boundary;
         can_nukta = false;
         passthrough = true;
-        offset += grapheme.len();
+        offset += character.len_utf8();
     }
 
     ParseResult {
@@ -1325,6 +1323,83 @@ mod tests {
         );
         assert!(generate_candidates("ksh").contains(&"ক্শ".to_owned()));
         assert!(generate_candidates("aich").len() <= 16);
+    }
+
+    #[test]
+    fn matches_legacy_parser_examples_without_word_specific_shortcuts() {
+        let values = [
+            ("ami", "আমি"),
+            ("bangla", "বাংলা"),
+            ("bhasha", "ভাশা"),
+            ("bhaSha", "ভাষা"),
+            ("shikkha", "শিক্ষা"),
+            ("bhalobasa", "ভালোবাসা"),
+            ("bhalobasha", "ভালোবাশা"),
+            ("nodi", "নোদি"),
+            ("Dhaka", "ঢাকা"),
+            ("dhaka", "ধাকা"),
+            ("shob", "শোব"),
+            ("sôb", "সব"),
+            ("kM", "কং"),
+            ("kH", "কঃ"),
+            ("kaM", "কাং"),
+            ("kaH", "কাঃ"),
+            ("k:danda:t", "ক।ত"),
+            ("ka:ddanda:k", "কা॥ক"),
+            ("k:halant::zwj:", "ক্\u{200D}"),
+            ("k:halant-zwnj:t", "ক্\u{200C}ত"),
+            ("R:nukta:", "ড\u{09BC}:nukta:"),
+            ("D:nukta::nukta:", "ড\u{09BC}:nukta:"),
+            ("k:halant:M", "ক্M"),
+        ];
+        for (input, expected) in values {
+            assert_eq!(transliterate_word(input).as_deref(), Some(expected), "{input}");
+        }
+    }
+
+    #[test]
+    fn preserves_legacy_candidate_order_and_outputs() {
+        let values = [
+            ("ch", vec!["ছ", "চ্হ", "চ"]),
+            ("sh", vec!["শ", "ষ", "স্হ"]),
+            ("chh", vec!["ছ", "ছ্হ"]),
+            ("ksh", vec!["ক্ষ", "ক্শ"]),
+            ("kkh", vec!["ক্ষ", "ক্খ"]),
+            ("ai", vec!["ঐ", "আই"]),
+            ("oi", vec!["ঐ", "ওই"]),
+            ("au", vec!["ঔ", "আউ"]),
+            ("ou", vec!["ঔ", "ওউ"]),
+            ("kai", vec!["কৈ", "কাই"]),
+            ("koi", vec!["কৈ", "কোই"]),
+            ("kau", vec!["কৌ", "কাউ"]),
+            ("kou", vec!["কৌ", "কোউ"]),
+            ("aoi", vec!["আঐ", "আওই"]),
+        ];
+        for (input, expected) in values {
+            assert_eq!(
+                generate_candidates(input),
+                expected.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn candidate_generation_caps_at_sixteen_and_deduplicates() {
+        let candidates = generate_candidates("chchchchchchchchchch");
+        assert_eq!(candidates.len(), 16);
+        assert_eq!(candidates[0], transliterate_word("chchchchchchchchchch").unwrap());
+        assert_eq!(generate_candidates("x"), vec!["ক্ষ".to_owned()]);
+        assert_eq!(generate_candidates("ngk"), vec!["ঙ্ক".to_owned()]);
+        assert_eq!(generate_candidates("nk"), vec!["ংক".to_owned()]);
+    }
+
+    #[test]
+    fn maps_tokens_before_combining_unicode_fallback_characters() {
+        assert_eq!(
+            transliterate_word("a\u{0301}").as_deref(),
+            Some("আ\u{0301}")
+        );
     }
 
     #[test]
