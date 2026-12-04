@@ -16,7 +16,7 @@ use windows::Win32::{
     Foundation::{E_FAIL, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, POINT, RECT, S_FALSE, S_OK},
     System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-        CoUninitialize, IClassFactory, IDataObject, FORMATETC,
+        CoUninitialize, FORMATETC, IClassFactory, IDataObject,
     },
     UI::Input::KeyboardAndMouse::{
         GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
@@ -26,20 +26,21 @@ use windows::Win32::{
     },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
-        GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITfCategoryMgr,
-        ITextStoreACP, ITextStoreACP_Impl, ITextStoreACPSink, TS_STATUS, TS_SELECTION_ACP,
-        TS_RUNINFO, TS_TEXTCHANGE, TS_RT_PLAIN, TS_SS_NOHIDDENTEXT, TS_LF_READ, TS_LF_READWRITE,
-        TF_E_NOLOCK, TF_E_INVALIDPOS, TF_E_LOCKED,
-        ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
-        ITfContextComposition, ITfEditSession, ITfEditSession_Impl, ITfInputProcessorProfiles,
-        ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
-        ITfTextInputProcessor, ITfTextInputProcessor_Impl, TF_AE_END, TF_ANCHOR_END,
-        TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION, TF_ES_ASYNC, TF_ES_READWRITE,
-        TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY, TF_SELECTION,
-        TF_SELECTIONSTYLE,
+        GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITextStoreACP,
+        ITextStoreACP_Impl, ITextStoreACPSink, ITfCategoryMgr, ITfComposition, ITfCompositionSink,
+        ITfCompositionSink_Impl, ITfContext, ITfContextComposition, ITfEditSession,
+        ITfEditSession_Impl, ITfInputProcessorProfiles, ITfInsertAtSelection, ITfKeyEventSink,
+        ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfTextInputProcessor, ITfTextInputProcessor_Impl,
+        TF_AE_END, TF_ANCHOR_END, TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION,
+        TF_E_INVALIDPOS, TF_E_LOCKED, TF_E_NOLOCK, TF_ES_ASYNC, TF_ES_READWRITE, TF_ES_SYNC,
+        TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY, TF_SELECTION,
+        TF_SELECTIONSTYLE, TS_LF_READ, TS_LF_READWRITE, TS_RT_PLAIN, TS_RUNINFO, TS_SELECTION_ACP,
+        TS_SS_NOHIDDENTEXT, TS_STATUS, TS_TEXTCHANGE,
     },
 };
-use windows::core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement};
+use windows::core::{
+    BOOL, Error, GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement,
+};
 
 use windows_core::IUnknownImpl;
 
@@ -57,7 +58,6 @@ static TRACE_TSF_KEY_EVENTS: AtomicBool = AtomicBool::new(false);
 static TSF_KEY_TEST_CALLBACKS: AtomicUsize = AtomicUsize::new(0);
 static SERVER_LOCKS: AtomicUsize = AtomicUsize::new(0);
 
-
 #[derive(Default)]
 struct TestTextStoreState {
     text: Vec<u16>,
@@ -74,7 +74,10 @@ struct TestTextStore {
 
 impl TestTextStore {
     fn has_read_lock(&self) -> Result<()> {
-        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let state = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         if state.lock_flags & TS_LF_READ.0 == 0 {
             return Err(TF_E_NOLOCK.into());
         }
@@ -82,7 +85,10 @@ impl TestTextStore {
     }
 
     fn has_write_lock(&self) -> Result<()> {
-        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let state = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         if state.lock_flags & TS_LF_READWRITE.0 != TS_LF_READWRITE.0 {
             return Err(TF_E_NOLOCK.into());
         }
@@ -91,13 +97,18 @@ impl TestTextStore {
 
     fn replace_text(&self, start: i32, end: i32, replacement: &[u16]) -> Result<TS_TEXTCHANGE> {
         self.has_write_lock()?;
-        let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let mut state = self
+            .state
+            .try_borrow_mut()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         let length = state.text.len() as i32;
         if start < 0 || end < start || end > length {
             return Err(TF_E_INVALIDPOS.into());
         }
 
-        state.text.splice(start as usize..end as usize, replacement.iter().copied());
+        state
+            .text
+            .splice(start as usize..end as usize, replacement.iter().copied());
         let new_end = start + replacement.len() as i32;
         state.selection_start = new_end;
         state.selection_end = new_end;
@@ -136,7 +147,10 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
 
     fn RequestLock(&self, dwlockflags: u32) -> Result<HRESULT> {
         let sink = {
-            let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+            let mut state = self
+                .state
+                .try_borrow_mut()
+                .map_err(|_| Error::from(TF_E_LOCKED))?;
             if state.lock_flags != 0 {
                 return Err(TF_E_LOCKED.into());
             }
@@ -199,10 +213,15 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
             return Err(E_POINTER.into());
         }
         if ulcount == 0 || (ulindex != u32::MAX && ulindex != 0) {
-            unsafe { *pcfetched = 0; }
+            unsafe {
+                *pcfetched = 0;
+            }
             return Ok(());
         }
-        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let state = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         unsafe {
             *pselection = TS_SELECTION_ACP {
                 acpStart: state.selection_start,
@@ -223,7 +242,10 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
             return Err(E_POINTER.into());
         }
         let selection = unsafe { *pselection };
-        let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let mut state = self
+            .state
+            .try_borrow_mut()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         let length = state.text.len() as i32;
         if selection.acpStart < 0
             || selection.acpEnd < selection.acpStart
@@ -259,7 +281,10 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
             return Err(E_POINTER.into());
         }
 
-        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let state = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?;
         let text_length = state.text.len() as i32;
         let end = if acpend == -1 { text_length } else { acpend };
         if acpstart < 0 || end < acpstart || end > text_length {
@@ -270,9 +295,7 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         let copied_count = requested_count.min(cchplainreq as usize);
         if copied_count > 0 {
             let source = &state.text[acpstart as usize..acpstart as usize + copied_count];
-            let destination = unsafe {
-                std::slice::from_raw_parts_mut(pchplain.0, copied_count)
-            };
+            let destination = unsafe { std::slice::from_raw_parts_mut(pchplain.0, copied_count) };
             destination.copy_from_slice(source);
         }
 
@@ -314,11 +337,20 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         Err(E_NOTIMPL.into())
     }
 
-    fn GetEmbedded(&self, _acppos: i32, _rguidservice: *const GUID, _riid: *const GUID) -> Result<IUnknown> {
+    fn GetEmbedded(
+        &self,
+        _acppos: i32,
+        _rguidservice: *const GUID,
+        _riid: *const GUID,
+    ) -> Result<IUnknown> {
         Err(E_NOTIMPL.into())
     }
 
-    fn QueryInsertEmbedded(&self, _pguidservice: *const GUID, _pformatetc: *const FORMATETC) -> Result<BOOL> {
+    fn QueryInsertEmbedded(
+        &self,
+        _pguidservice: *const GUID,
+        _pformatetc: *const FORMATETC,
+    ) -> Result<BOOL> {
         Ok(BOOL(0))
     }
 
@@ -350,14 +382,23 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
             unsafe { std::slice::from_raw_parts(pchtext.0, cch as usize) }
         };
         let (start, end) = {
-            let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+            let state = self
+                .state
+                .try_borrow()
+                .map_err(|_| Error::from(TF_E_LOCKED))?;
             (state.selection_start, state.selection_end)
         };
         let change = self.replace_text(start, end, text)?;
         unsafe {
-            if !pacpstart.is_null() { *pacpstart = change.acpStart; }
-            if !pacpend.is_null() { *pacpend = change.acpNewEnd; }
-            if !pchange.is_null() { *pchange = change; }
+            if !pacpstart.is_null() {
+                *pacpstart = change.acpStart;
+            }
+            if !pacpend.is_null() {
+                *pacpend = change.acpNewEnd;
+            }
+            if !pchange.is_null() {
+                *pchange = change;
+            }
         }
         Ok(())
     }
@@ -373,15 +414,32 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         Err(E_NOTIMPL.into())
     }
 
-    fn RequestSupportedAttrs(&self, _dwflags: u32, _cfilterattrs: u32, _pafilterattrs: *const GUID) -> Result<()> {
+    fn RequestSupportedAttrs(
+        &self,
+        _dwflags: u32,
+        _cfilterattrs: u32,
+        _pafilterattrs: *const GUID,
+    ) -> Result<()> {
         Ok(())
     }
 
-    fn RequestAttrsAtPosition(&self, _acppos: i32, _cfilterattrs: u32, _pafilterattrs: *const GUID, _dwflags: u32) -> Result<()> {
+    fn RequestAttrsAtPosition(
+        &self,
+        _acppos: i32,
+        _cfilterattrs: u32,
+        _pafilterattrs: *const GUID,
+        _dwflags: u32,
+    ) -> Result<()> {
         Ok(())
     }
 
-    fn RequestAttrsTransitioningAtPosition(&self, _acppos: i32, _cfilterattrs: u32, _pafilterattrs: *const GUID, _dwflags: u32) -> Result<()> {
+    fn RequestAttrsTransitioningAtPosition(
+        &self,
+        _acppos: i32,
+        _cfilterattrs: u32,
+        _pafilterattrs: *const GUID,
+        _dwflags: u32,
+    ) -> Result<()> {
         Ok(())
     }
 
@@ -407,17 +465,29 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         Ok(())
     }
 
-    fn RetrieveRequestedAttrs(&self, _ulcount: u32, _paattrvals: *mut windows::Win32::UI::TextServices::TS_ATTRVAL, pcfetched: *mut u32) -> Result<()> {
+    fn RetrieveRequestedAttrs(
+        &self,
+        _ulcount: u32,
+        _paattrvals: *mut windows::Win32::UI::TextServices::TS_ATTRVAL,
+        pcfetched: *mut u32,
+    ) -> Result<()> {
         if pcfetched.is_null() {
             return Err(E_POINTER.into());
         }
-        unsafe { *pcfetched = 0; }
+        unsafe {
+            *pcfetched = 0;
+        }
         Ok(())
     }
 
     fn GetEndACP(&self) -> Result<i32> {
         self.has_read_lock()?;
-        Ok(self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?.text.len() as i32)
+        Ok(self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .text
+            .len() as i32)
     }
 
     fn GetActiveView(&self) -> Result<u32> {
@@ -428,7 +498,14 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         Err(TF_E_INVALIDPOS.into())
     }
 
-    fn GetTextExt(&self, _vcview: u32, _acpstart: i32, _acpend: i32, prc: *mut RECT, pfclipped: *mut BOOL) -> Result<()> {
+    fn GetTextExt(
+        &self,
+        _vcview: u32,
+        _acpstart: i32,
+        _acpend: i32,
+        prc: *mut RECT,
+        pfclipped: *mut BOOL,
+    ) -> Result<()> {
         if prc.is_null() || pfclipped.is_null() {
             return Err(E_POINTER.into());
         }
