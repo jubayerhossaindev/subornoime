@@ -41,14 +41,31 @@ jobs:
       - name: Verify committed Rust formatting
         run: cargo fmt --all -- --check
 
+      - name: Generate and commit Cargo.lock
+        shell: pwsh
+        run: |
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "cargo generate-lockfile failed." }
+
+          git add -- Cargo.lock
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: lock Rust dependency resolution"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to commit Cargo.lock." }
+            git push origin "HEAD:$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to push Cargo.lock." }
+          }
+
       - name: Unit tests
-        run: cargo test --target x86_64-pc-windows-msvc
+        run: cargo test --locked --target x86_64-pc-windows-msvc
 
       - name: Clippy
-        run: cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+        run: cargo clippy --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings
 
       - name: Release build
-        run: cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
 
       - name: Verify no keyboard hook or SendInput path
         shell: pwsh
