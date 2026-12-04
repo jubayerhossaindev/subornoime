@@ -1125,11 +1125,11 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                     context_state.input_session.reset();
                     Some((EditAction::Cancel, true))
                 } else if composing && key == VK_SPACE.0 as u32 {
-                    let mut committed = context_state.input_session.commit().text;
+                    let mut committed = { let mut commit_session = context_state.input_session.clone(); commit_session.commit().text };
                     committed.push(' ');
                     Some((EditAction::Finish(committed), true))
                 } else if composing && key == VK_RETURN.0 as u32 {
-                    let committed = context_state.input_session.commit().text;
+                    let committed = { let mut commit_session = context_state.input_session.clone(); commit_session.commit().text };
                     Some((EditAction::Finish(committed), false))
                 } else if composing && (key == VK_TAB.0 as u32 || key == VK_DOWN.0 as u32) {
                     if context_state.input_session.select_next_candidate() {
@@ -1157,11 +1157,11 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                     }
                 } else if composing {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        let mut committed = context_state.input_session.commit().text;
+                        let mut committed = { let mut commit_session = context_state.input_session.clone(); commit_session.commit().text };
                         committed.push(character);
                         Some((EditAction::Finish(committed), true))
                     } else {
-                        let committed = context_state.input_session.commit().text;
+                        let committed = { let mut commit_session = context_state.input_session.clone(); commit_session.commit().text };
                         Some((EditAction::Finish(committed), false))
                     }
                 } else {
