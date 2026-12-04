@@ -84,8 +84,12 @@ jobs:
           $profileKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\CTF\\TIP\\{E1CC38E7-F986-4371-BA1D-A527CA600677}"
           $exe = Join-Path $env:ProgramFiles "Suborno\\Suborno.exe"
           if (-not (Test-Path $exe)) { throw "Installed Suborno.exe missing." }
-          $probe = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
-          if ($probe.ExitCode -ne 0) { throw "TSF COM activation / profile test failed: $($probe.ExitCode)" }
+          $probeOutput = & $exe --self-test 2>&1
+          $probeExitCode = $LASTEXITCODE
+          $probeOutput | ForEach-Object { Write-Host $_ }
+          if ($probeExitCode -ne 0) {
+            throw "TSF COM activation / profile test failed with exit code $probeExitCode. See TSF_SELF_TEST diagnostics above."
+          }
 
       - name: Uninstall and verify COM cleanup
         shell: pwsh
