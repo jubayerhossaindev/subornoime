@@ -158,7 +158,7 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
             state.sink.clone().ok_or_else(|| Error::from(TF_E_NOLOCK))?
         };
 
-        let granted = unsafe { sink.OnLockGranted(dwlockflags) };
+        let granted = unsafe { sink.OnLockGranted(TEXT_STORE_LOCK_FLAGS(dwlockflags)) };
         self.state
             .try_borrow_mut()
             .map_err(|_| Error::from(TF_E_LOCKED))?
@@ -227,7 +227,7 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
                 acpStart: state.selection_start,
                 acpEnd: state.selection_end,
                 style: windows::Win32::UI::TextServices::TS_SELECTIONSTYLE {
-                    ase: TF_AE_END,
+                    ase: TS_AE_END,
                     fInterimChar: BOOL(0),
                 },
             };
