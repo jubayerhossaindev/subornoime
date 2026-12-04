@@ -22,7 +22,7 @@ use windows::Win32::{
         GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
         VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA,
         VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
-        VK_Z,
+        VK_UP, VK_DOWN, VK_Z,
     },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
@@ -44,7 +44,7 @@ use windows::core::{
 
 use windows_core::IUnknownImpl;
 
-use crate::phonetic;
+use crate::session::{InputSession, InputStatus};
 
 pub const LANGUAGE_ID_BENGALI_BANGLADESH: u16 = 0x0845;
 pub const CLSID_SUBORNO_TEXT_SERVICE: GUID =
@@ -556,7 +556,7 @@ impl Drop for ModuleObject {
 
 #[derive(Default)]
 struct ContextState {
-    raw_input: String,
+    input_session: InputSession,
     composition: Option<ITfComposition>,
 }
 
@@ -852,7 +852,7 @@ impl ITfEditSession_Impl for TextEditSession_Impl {
                         .try_borrow_mut()
                         .map_err(|_| Error::from(E_FAIL))?;
                     let context = state.contexts.entry(self.context_id).or_default();
-                    context.raw_input.clear();
+                    context.input_session.reset();
                     context.composition = None;
                 }
                 EditAction::Cancel => {
@@ -867,7 +867,7 @@ impl ITfEditSession_Impl for TextEditSession_Impl {
                         .try_borrow_mut()
                         .map_err(|_| Error::from(E_FAIL))?;
                     let context = state.contexts.entry(self.context_id).or_default();
-                    context.raw_input.clear();
+                    context.input_session.reset();
                     context.composition = None;
                 }
             }
@@ -893,7 +893,7 @@ impl ITfCompositionSink_Impl for CompositionSink_Impl {
             if let Ok(mut state) = self.state.try_borrow_mut()
                 && let Some(context) = state.contexts.get_mut(&self.context_id)
             {
-                context.raw_input.clear();
+                context.input_session.reset();
                 context.composition = None;
             }
             Ok(())
@@ -1054,7 +1054,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             let composing = state
                 .contexts
                 .get(&context_id(context))
-                .is_some_and(|context| !context.raw_input.is_empty());
+                .is_some_and(|context| !context.input_session.raw_input().is_empty());
             let accepted = is_alpha_key(key) || composing;
             if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
                 eprintln!(
@@ -1099,51 +1099,67 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                 }
 
                 let context_state = state.contexts.entry(id).or_default();
-                let composing = !context_state.raw_input.is_empty();
+                let composing = !context_state.input_session.raw_input().is_empty();
 
                 if is_alpha_key(key) {
-                    if context_state.raw_input.len() >= 96 {
-                        return Ok(BOOL(0));
-                    }
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        context_state.raw_input.push(character);
+                        if context_state.input_session.append_text(&character.to_string())
+                            != InputStatus::Updated
+                        {
+                            return Ok(BOOL(0));
+                        }
                     }
-                    let preedit = phonetic::transliterate_preedit(&context_state.raw_input)
-                        .unwrap_or_else(|| context_state.raw_input.clone());
+                    let preedit = context_state.input_session.snapshot().preedit;
                     Some((EditAction::Update(preedit), true))
                 } else if composing && key == VK_BACK.0 as u32 {
-                    context_state.raw_input.pop();
-                    if context_state.raw_input.is_empty() {
+                    context_state.input_session.backspace();
+                    if context_state.input_session.raw_input().is_empty() {
                         Some((EditAction::Cancel, true))
                     } else {
-                        let preedit = phonetic::transliterate_preedit(&context_state.raw_input)
-                            .unwrap_or_else(|| context_state.raw_input.clone());
+                        let preedit = context_state.input_session.snapshot().preedit;
                         Some((EditAction::Update(preedit), true))
                     }
                 } else if composing && key == VK_ESCAPE.0 as u32 {
+                    context_state.input_session.reset();
                     Some((EditAction::Cancel, true))
                 } else if composing && key == VK_SPACE.0 as u32 {
-                    let mut committed = phonetic::transliterate_word(&context_state.raw_input)
-                        .unwrap_or_else(|| context_state.raw_input.clone());
+                    let mut committed = context_state.input_session.commit().text;
                     committed.push(' ');
                     Some((EditAction::Finish(committed), true))
                 } else if composing && key == VK_RETURN.0 as u32 {
-                    let committed = phonetic::transliterate_word(&context_state.raw_input)
-                        .unwrap_or_else(|| context_state.raw_input.clone());
+                    let committed = context_state.input_session.commit().text;
                     Some((EditAction::Finish(committed), false))
-                } else if composing && key == VK_TAB.0 as u32 {
-                    let committed = phonetic::transliterate_word(&context_state.raw_input)
-                        .unwrap_or_else(|| context_state.raw_input.clone());
-                    Some((EditAction::Finish(committed), false))
+                } else if composing && (key == VK_TAB.0 as u32 || key == VK_DOWN.0 as u32) {
+                    if context_state.input_session.select_next_candidate() {
+                        let snapshot = context_state.input_session.snapshot();
+                        let selected = snapshot
+                            .candidates
+                            .get(snapshot.selected_candidate_index)
+                            .map(|candidate| candidate.text.clone())
+                            .unwrap_or(snapshot.preedit);
+                        Some((EditAction::Update(selected), true))
+                    } else {
+                        None
+                    }
+                } else if composing && key == VK_UP.0 as u32 {
+                    if context_state.input_session.select_previous_candidate() {
+                        let snapshot = context_state.input_session.snapshot();
+                        let selected = snapshot
+                            .candidates
+                            .get(snapshot.selected_candidate_index)
+                            .map(|candidate| candidate.text.clone())
+                            .unwrap_or(snapshot.preedit);
+                        Some((EditAction::Update(selected), true))
+                    } else {
+                        None
+                    }
                 } else if composing {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        let mut committed = phonetic::transliterate_word(&context_state.raw_input)
-                            .unwrap_or_else(|| context_state.raw_input.clone());
+                        let mut committed = context_state.input_session.commit().text;
                         committed.push(character);
                         Some((EditAction::Finish(committed), true))
                     } else {
-                        let committed = phonetic::transliterate_word(&context_state.raw_input)
-                            .unwrap_or_else(|| context_state.raw_input.clone());
+                        let committed = context_state.input_session.commit().text;
                         Some((EditAction::Finish(committed), false))
                     }
                 } else {
