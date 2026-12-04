@@ -839,6 +839,69 @@ pub fn verify_registered_service() -> Result<()> {
             }
 
             eprintln!("TSF_SELF_TEST: PASS — TSF reports the temporary profile as active");
+
+            // Exercise the registered service through the same keystroke
+            // manager route a desktop text application uses. The temporary
+            // document context is created with the host's TfClientId.
+            eprintln!("TSF_SELF_TEST: creating a temporary TSF document context");
+            let document_manager = unsafe { thread_manager.CreateDocumentMgr()? };
+            let mut test_context = None;
+            let mut test_edit_cookie = 0u32;
+            unsafe {
+                document_manager.CreateContext(
+                    _host_client_id,
+                    0,
+                    None::<&IUnknown>,
+                    &mut test_context,
+                    &mut test_edit_cookie,
+                )?;
+            }
+            let test_context = test_context.ok_or_else(|| Error::from(E_FAIL))?;
+            unsafe {
+                document_manager.Push(&test_context)?;
+                thread_manager.SetFocus(&document_manager)?;
+            }
+
+            let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
+            for key in b"ami " {
+                let wparam = windows::Win32::Foundation::WPARAM(*key as usize);
+                let lparam = windows::Win32::Foundation::LPARAM(1);
+                let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
+                if should_eat.0 == 0 {
+                    eprintln!("TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}", key);
+                    return Err(E_FAIL.into());
+                }
+                let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
+                if was_eaten.0 == 0 {
+                    eprintln!("TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}", key);
+                    return Err(E_FAIL.into());
+                }
+            }
+            eprintln!("TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr");
+
+            let start_range = unsafe { test_context.GetStart(test_edit_cookie)? };
+            let end_range = unsafe { test_context.GetEnd(test_edit_cookie)? };
+            unsafe {
+                start_range.ShiftEndToRange(test_edit_cookie, &end_range, TF_ANCHOR_END)?;
+            }
+            let mut text_units = vec![0u16; 256];
+            let mut text_count = 0u32;
+            unsafe {
+                start_range.GetText(test_edit_cookie, 0, &mut text_units, &mut text_count)?;
+            }
+            let text_count = (text_count as usize).min(text_units.len());
+            let committed_text = String::from_utf16_lossy(&text_units[..text_count]);
+            eprintln!("TSF_SELF_TEST: committed text from TSF context: {committed_text:?}");
+            if !committed_text.contains("আমি ") {
+                eprintln!("TSF_SELF_TEST: FAIL — expected Bengali text `আমি ` was not found");
+                return Err(E_FAIL.into());
+            }
+
+            unsafe {
+                document_manager.Pop(0)?;
+                thread_manager.SetFocus(None::<&ITfDocumentMgr>)?;
+            }
+            eprintln!("TSF_SELF_TEST: PASS — Bengali composition and commit verified in TSF context");
             Ok(())
         })();
 
