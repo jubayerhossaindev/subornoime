@@ -483,19 +483,19 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                     if context_state.raw_input.is_empty() {
                         Some((EditAction::Cancel, true))
                     } else {
-                        let preedit = phonetic::transliterate_word(&context_state.raw_input)
+                        let preedit = phonetic::transliterate_preedit(&context_state.raw_input)
                             .unwrap_or_else(|| context_state.raw_input.clone());
                         Some((EditAction::Update(preedit), true))
                     }
                 } else if composing && key == VK_ESCAPE.0 as u32 {
                     Some((EditAction::Cancel, true))
                 } else if composing && key == VK_SPACE.0 as u32 {
-                    let mut committed = phonetic::transliterate_preedit(&context_state.raw_input)
+                    let mut committed = phonetic::transliterate_word(&context_state.raw_input)
                         .unwrap_or_else(|| context_state.raw_input.clone());
                     committed.push(' ');
                     Some((EditAction::Finish(committed), true))
                 } else if composing && key == VK_RETURN.0 as u32 {
-                    let committed = phonetic::transliterate_preedit(&context_state.raw_input)
+                    let committed = phonetic::transliterate_word(&context_state.raw_input)
                         .unwrap_or_else(|| context_state.raw_input.clone());
                     Some((EditAction::Finish(committed), false))
                 } else if composing && key == VK_TAB.0 as u32 {
