@@ -21,10 +21,10 @@ use windows::Win32::{
         CoUninitialize, FORMATETC, IClassFactory, IDataObject,
     },
     UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU, VK_LWIN,
-        VK_MENU, VK_NUMLOCK, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
-        VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
-        SetFocus, VK_SPACE, VK_TAB, VK_UP,
+        GetKeyState, SetFocus, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU,
+        VK_LWIN, VK_MENU, VK_NUMLOCK, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6,
+        VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN,
+        VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
     },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
@@ -40,8 +40,8 @@ use windows::Win32::{
         TS_RUNINFO, TS_SELECTION_ACP, TS_SS_NOHIDDENTEXT, TS_STATUS, TS_TEXTCHANGE,
     },
     UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, SW_SHOW,
-        SetForegroundWindow, ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, SW_SHOW, SetForegroundWindow,
+        ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     },
 };
 use windows::core::{
