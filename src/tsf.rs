@@ -593,9 +593,12 @@ fn wide_slice(value: &str) -> Vec<u16> {
 
 pub fn verify_registered_service() -> Result<()> {
     with_com_apartment(|| {
+        eprintln!("TSF_SELF_TEST: creating ITfInputProcessorProfiles");
         let profiles: ITfInputProcessorProfiles = unsafe {
             CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?
         };
+
+        eprintln!("TSF_SELF_TEST: checking Bengali (Bangladesh) profile state");
         let enabled = unsafe {
             profiles.IsEnabledLanguageProfile(
                 &CLSID_SUBORNO_TEXT_SERVICE,
@@ -604,21 +607,32 @@ pub fn verify_registered_service() -> Result<()> {
             )?
         };
         if enabled.0 == 0 {
+            eprintln!("TSF_SELF_TEST: FAIL — the Suborno Bengali language profile is not enabled");
             return Err(E_FAIL.into());
         }
+        eprintln!("TSF_SELF_TEST: PASS — Bengali language profile is enabled");
 
+        eprintln!("TSF_SELF_TEST: creating ITfThreadMgr");
         let thread_manager: windows::Win32::UI::TextServices::ITfThreadMgr = unsafe {
             CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)?
         };
+
+        eprintln!("TSF_SELF_TEST: activating TSF thread manager");
         let client_id = unsafe { thread_manager.Activate()? };
+
+        eprintln!("TSF_SELF_TEST: creating Suborno ITfTextInputProcessor");
         let service: ITfTextInputProcessor = unsafe {
             CoCreateInstance(&CLSID_SUBORNO_TEXT_SERVICE, None, CLSCTX_INPROC_SERVER)?
         };
-        unsafe {
-            service.Activate(&thread_manager, client_id)?;
-            service.Deactivate()?;
-            thread_manager.Deactivate()?;
-        }
+
+        eprintln!("TSF_SELF_TEST: activating Suborno text service");
+        unsafe { service.Activate(&thread_manager, client_id)? };
+        eprintln!("TSF_SELF_TEST: deactivating Suborno text service");
+        unsafe { service.Deactivate()? };
+        eprintln!("TSF_SELF_TEST: deactivating TSF thread manager");
+        unsafe { thread_manager.Deactivate()? };
+
+        eprintln!("TSF_SELF_TEST: PASS — COM activation and TSF lifecycle completed");
         Ok(())
     })
 }
