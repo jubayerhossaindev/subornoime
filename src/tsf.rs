@@ -13,10 +13,10 @@ use std::{
 };
 
 use windows::core::{
-    implement, ComObjectInterface, Error, GUID, HRESULT, Interface, PCWSTR, Ref, Result, IUnknown,
+    implement, ComObjectInterface, Error, GUID, HRESULT, Interface, BOOL, Ref, Result, IUnknown,
 };
 use windows::Win32::{
-    Foundation::{BOOL, E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
+    Foundation::{E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
     System::Com::{
         CoCreateInstance, CoInitializeEx, CoUninitialize, IClassFactory,
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -371,7 +371,7 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
                 .as_ref()
                 .ok_or_else(|| Error::from(E_POINTER))?;
             let manager: ITfKeystrokeMgr = thread_manager.cast()?;
-            let key_sink: ITfKeyEventSink = self.as_interface_ref().to_owned();
+            let key_sink: ITfKeyEventSink = self.as_interface::<ITfKeyEventSink>().to_owned();
             unsafe {
                 manager.AdviseKeyEventSink(client_id, &key_sink, true)?;
                 let preserved_key = TF_PRESERVEDKEY {
@@ -379,13 +379,11 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
                     uModifiers: TF_MOD_CONTROL | TF_MOD_ALT,
                 };
                 let description = wide_null("Toggle Suborno Bengali input");
-                let description_pointer = PCWSTR(description.as_ptr());
                 if let Err(error) = manager.PreserveKey(
                     client_id,
                     &GUID_PRESERVED_KEY_TOGGLE,
                     &preserved_key,
-                    &description_pointer,
-                    description.len().saturating_sub(1) as u32,
+                    &description[..description.len().saturating_sub(1)],
                 ) {
                     let _ = manager.UnadviseKeyEventSink(client_id);
                     return Err(error);
