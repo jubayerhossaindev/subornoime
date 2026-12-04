@@ -1036,22 +1036,22 @@ unsafe extern "system" {
 
 #[cfg(test)]
 mod key_character_tests {
-    use super::{ascii_with_modifiers, VK_OEM_1, VK_OEM_5};
+    use super::ascii_with_modifiers;
 
     #[test]
     fn letters_follow_shift_caps_lock_xor() {
-        assert_eq!(ascii_with_modifiers(b't' as u32, false, false), Some('t'));
-        assert_eq!(ascii_with_modifiers(b't' as u32, true, false), Some('T'));
-        assert_eq!(ascii_with_modifiers(b't' as u32, false, true), Some('T'));
-        assert_eq!(ascii_with_modifiers(b't' as u32, true, true), Some('t'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, false, false), Some('t'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, true, false), Some('T'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, false, true), Some('T'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, true, true), Some('t'));
     }
 
     #[test]
     fn number_row_and_punctuation_follow_shift_state() {
         assert_eq!(ascii_with_modifiers(b'1' as u32, false, false), Some('1'));
         assert_eq!(ascii_with_modifiers(b'1' as u32, true, false), Some('!'));
-        assert_eq!(ascii_with_modifiers(VK_OEM_1.0 as u32, false, false), Some(';'));
-        assert_eq!(ascii_with_modifiers(VK_OEM_1.0 as u32, true, false), Some(':'));
-        assert_eq!(ascii_with_modifiers(VK_OEM_5.0 as u32, true, false), Some('|'));
+        assert_eq!(ascii_with_modifiers(0xBA, false, false), Some(';'));
+        assert_eq!(ascii_with_modifiers(0xBA, true, false), Some(':'));
+        assert_eq!(ascii_with_modifiers(0xDC, true, false), Some('|'));
     }
 }
