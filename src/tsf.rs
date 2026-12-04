@@ -560,7 +560,9 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             let state = self.state.try_borrow().map_err(|_| Error::from(E_FAIL))?;
             if !state.enabled {
                 if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
-                    eprintln!("TSF_KEY_TRACE: OnTestKeyDown rejected because input mode is disabled");
+                    eprintln!(
+                        "TSF_KEY_TRACE: OnTestKeyDown rejected because input mode is disabled"
+                    );
                 }
                 return Ok(BOOL(0));
             }
@@ -887,7 +889,9 @@ pub fn verify_registered_service() -> Result<()> {
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
             let foreground_service = unsafe { keystroke_manager.GetForeground() };
             match foreground_service {
-                Ok(class_id) => eprintln!("TSF_SELF_TEST: foreground text service CLSID is {class_id:?}"),
+                Ok(class_id) => {
+                    eprintln!("TSF_SELF_TEST: foreground text service CLSID is {class_id:?}")
+                }
                 Err(error) => eprintln!("TSF_SELF_TEST: GetForeground returned {error}"),
             }
             TSF_KEY_TEST_CALLBACKS.store(0, Ordering::Release);
@@ -900,7 +904,10 @@ pub fn verify_registered_service() -> Result<()> {
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
                 if should_eat.0 == 0 {
                     TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
-                    eprintln!("TSF_SELF_TEST: key callbacks observed before failure: {}", TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire));
+                    eprintln!(
+                        "TSF_SELF_TEST: key callbacks observed before failure: {}",
+                        TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
+                    );
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}",
                         key
@@ -910,7 +917,10 @@ pub fn verify_registered_service() -> Result<()> {
                 let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
                 if was_eaten.0 == 0 {
                     TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
-                    eprintln!("TSF_SELF_TEST: key callbacks observed before failure: {}", TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire));
+                    eprintln!(
+                        "TSF_SELF_TEST: key callbacks observed before failure: {}",
+                        TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
+                    );
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}",
                         key
