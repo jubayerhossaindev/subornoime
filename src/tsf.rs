@@ -1035,6 +1035,11 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
             let thread_manager = thread_manager
                 .as_ref()
                 .ok_or_else(|| Error::from(E_POINTER))?;
+            let manager_identity: IUnknown = thread_manager.cast()?;
+            eprintln!(
+                "TSF_ACTIVATE: thread-manager COM identity=0x{:X} client_id={client_id}",
+                manager_identity.as_raw() as usize
+            );
             eprintln!("TSF_ACTIVATE: acquiring ITfKeystrokeMgr for client {client_id}");
             let manager: ITfKeystrokeMgr = thread_manager.cast()?;
             let key_sink: ITfKeyEventSink = self.as_interface::<ITfKeyEventSink>().to_owned();
@@ -1388,6 +1393,11 @@ pub fn verify_registered_service() -> Result<()> {
             unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)? };
         eprintln!("TSF_SELF_TEST: activating host TSF thread manager");
         let _host_client_id = unsafe { thread_manager.Activate()? };
+        let host_manager_identity: IUnknown = thread_manager.cast()?;
+        eprintln!(
+            "TSF_SELF_TEST: host thread-manager COM identity=0x{:X} host_client_id={_host_client_id}",
+            host_manager_identity.as_raw() as usize
+        );
 
         // Use a temporary profile for the current Windows input language. CI
         // images do not necessarily include a Bengali keyboard layout, and
@@ -1513,6 +1523,11 @@ pub fn verify_registered_service() -> Result<()> {
             eprintln!("TSF_SELF_TEST: test document manager is pushed and focused");
 
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
+            let keystroke_manager_identity: IUnknown = keystroke_manager.cast()?;
+            eprintln!(
+                "TSF_SELF_TEST: keystroke-manager COM identity=0x{:X}",
+                keystroke_manager_identity.as_raw() as usize
+            );
             let foreground_service = unsafe { keystroke_manager.GetForeground() };
             match foreground_service {
                 Ok(class_id) => {
