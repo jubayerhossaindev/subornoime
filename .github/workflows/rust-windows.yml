@@ -71,7 +71,13 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
 
           $classKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}\\InprocServer32"
-          if (-not (Test-Path $classKey)) { throw "TSF COM registration missing." }
+          if (-not (Test-Path $classKey)) {
+            $dllPath = Join-Path $env:ProgramFiles "Suborno\\SubornoTsf.dll"
+            $regsvr = Join-Path $env:WINDIR "System32\\regsvr32.exe"
+            $register = Start-Process -FilePath $regsvr -ArgumentList ('/s "' + $dllPath + '"') -Wait -PassThru
+            if ($register.ExitCode -ne 0) { throw "DllRegisterServer failed with exit code $($register.ExitCode)." }
+          }
+          if (-not (Test-Path $classKey)) { throw "TSF COM registration missing after native DllRegisterServer call." }
           $dll = (Get-Item $classKey).GetValue("")
           if (-not (Test-Path $dll)) { throw "Registered TSF DLL path is invalid: $dll" }
 
