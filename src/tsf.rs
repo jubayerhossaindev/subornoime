@@ -1036,7 +1036,7 @@ unsafe extern "system" {
 
 #[cfg(test)]
 mod key_character_tests {
-    use super::ascii_with_modifiers;
+    use super::{ascii_with_modifiers, VK_OEM_1, VK_OEM_5};
 
     #[test]
     fn letters_follow_shift_caps_lock_xor() {
