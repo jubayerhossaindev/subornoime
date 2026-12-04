@@ -8,6 +8,9 @@ pub mod tsf;
 pub mod phonetic;
 
 #[cfg(windows)]
+pub mod session;
+
+#[cfg(windows)]
 pub use tsf::verify_registered_service;
 
 #[cfg(test)]
