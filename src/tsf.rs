@@ -638,7 +638,7 @@ pub fn verify_registered_service() -> Result<()> {
         eprintln!("TSF_SELF_TEST: current input language is 0x{previous_language:04X}");
         let changed_language = previous_language != LANGUAGE_ID_BENGALI_BANGLADESH;
 
-        let activation_result = (|| {
+        let activation_result: Result<()> = (|| -> Result<()> {
             if changed_language {
                 eprintln!("TSF_SELF_TEST: switching test thread to Bengali language");
                 unsafe { profiles.ChangeCurrentLanguage(LANGUAGE_ID_BENGALI_BANGLADESH)? };
