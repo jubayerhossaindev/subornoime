@@ -1123,7 +1123,8 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
 
                 if is_text_key(key) {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        let repeated_text: String = std::iter::repeat_n(character, key_repeat_count(lparam.0)).collect();
+                        let repeated_text: String =
+                            std::iter::repeat_n(character, key_repeat_count(lparam.0)).collect();
                         if context_state.input_session.append_text(&repeated_text)
                             != InputStatus::Updated
                         {
