@@ -28,12 +28,12 @@ use windows::Win32::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
         GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITfCategoryMgr,
         ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
-        ITfContextComposition, ITfEditSession, ITfEditSession_Impl,
-        ITfInputProcessorProfiles, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl,
-        ITfKeystrokeMgr, ITfTextInputProcessor, ITfTextInputProcessor_Impl, TF_AE_END,
-        TF_ANCHOR_END, TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION, TF_ES_ASYNC,
-        TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY,
-        TF_SELECTION, TF_SELECTIONSTYLE,
+        ITfContextComposition, ITfEditSession, ITfEditSession_Impl, ITfInputProcessorProfiles,
+        ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
+        ITfTextInputProcessor, ITfTextInputProcessor_Impl, TF_AE_END, TF_ANCHOR_END,
+        TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION, TF_ES_ASYNC, TF_ES_READWRITE,
+        TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY, TF_SELECTION,
+        TF_SELECTIONSTYLE,
     },
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, Ref, Result, implement};
