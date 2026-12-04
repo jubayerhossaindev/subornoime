@@ -316,11 +316,11 @@ impl ITfCompositionSink_Impl for CompositionSink_Impl {
         _composition: Ref<'_, ITfComposition>,
     ) -> Result<()> {
         catch_com(|| {
-            if let Ok(mut state) = self.state.try_borrow_mut() {
-                if let Some(context) = state.contexts.get_mut(&self.context_id) {
-                    context.raw_input.clear();
-                    context.composition = None;
-                }
+            if let Ok(mut state) = self.state.try_borrow_mut()
+                && let Some(context) = state.contexts.get_mut(&self.context_id)
+            {
+                context.raw_input.clear();
+                context.composition = None;
             }
             Ok(())
         })
@@ -623,8 +623,13 @@ pub fn verify_registered_service() -> Result<()> {
     })
 }
 
+/// Returns the class factory for the registered Suborno TSF COM class.
+///
+/// # Safety
+/// COM callers must provide readable GUID pointers and a writable output pointer
+/// for the duration of this call, as required by the COM ABI.
 #[unsafe(no_mangle)]
-pub extern "system" fn DllGetClassObject(
+pub unsafe extern "system" fn DllGetClassObject(
     class_id: *const GUID,
     requested_iid: *const GUID,
     object: *mut *mut c_void,
