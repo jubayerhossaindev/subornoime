@@ -19,10 +19,10 @@ use windows::Win32::{
         CoUninitialize, FORMATETC, IClassFactory, IDataObject,
     },
     UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
-        VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA,
-        VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
-        VK_UP, VK_DOWN, VK_Z,
+        GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU, VK_LWIN,
+        VK_MENU, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
+        VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
+        VK_SPACE, VK_TAB, VK_UP, VK_Z,
     },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
@@ -1103,7 +1103,9 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
 
                 if is_alpha_key(key) {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        if context_state.input_session.append_text(&character.to_string())
+                        if context_state
+                            .input_session
+                            .append_text(&character.to_string())
                             != InputStatus::Updated
                         {
                             return Ok(BOOL(0));
