@@ -351,7 +351,11 @@ impl SettingsStore {
             return SettingsStatus::InvalidFormat;
         }
 
-        let parent = self.path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let parent = self
+            .path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         if fs::create_dir_all(parent).is_err() {
             return SettingsStatus::IoError;
         }
@@ -385,7 +389,10 @@ impl SettingsStore {
 }
 
 fn valid_value_string(value: &str) -> bool {
-    !value.is_empty() && value.chars().all(|character| !matches!(character, '=' | '\r' | '\n' | '\0'))
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|character| !matches!(character, '=' | '\r' | '\n' | '\0'))
 }
 
 fn valid_layout_id(value: &str) -> bool {
@@ -491,7 +498,8 @@ fn parse_settings_value(settings: &mut EngineSettings, key: &str, value: &str) -
     match key {
         "active_layout" => set_string!(settings.active_layout_id, valid_layout_id),
         "candidate_limit" => {
-            let Some(parsed) = parse_unsigned(value).filter(|number| (1..=100).contains(number)) else {
+            let Some(parsed) = parse_unsigned(value).filter(|number| (1..=100).contains(number))
+            else {
                 return false;
             };
             settings.candidate_limit = parsed;
@@ -506,7 +514,9 @@ fn parse_settings_value(settings: &mut EngineSettings, key: &str, value: &str) -
         }
         "remember_last_input_layout" => set_bool!(settings.general.remember_last_input_layout),
         "last_ui_mode" => set_string!(settings.general.last_ui_mode, valid_ui_mode),
-        "last_bangla_layout_id" => set_string!(settings.general.last_bangla_layout_id, valid_layout_id),
+        "last_bangla_layout_id" => {
+            set_string!(settings.general.last_bangla_layout_id, valid_layout_id)
+        }
         "start_with_windows" => set_bool!(settings.general.start_with_windows),
         "start_mode" => {
             settings.general.start_mode = match value {
@@ -556,32 +566,48 @@ fn parse_settings_value(settings: &mut EngineSettings, key: &str, value: &str) -
             settings.topbar.idle_opacity_percent = parsed as u32;
         }
         "idle_time_seconds" => {
-            let Some(parsed) = parse_unsigned(value).filter(|number| (1..=3600).contains(number)) else {
+            let Some(parsed) = parse_unsigned(value).filter(|number| (1..=3600).contains(number))
+            else {
                 return false;
             };
             settings.topbar.idle_time_seconds = parsed as u32;
         }
         "remember_topbar_position" => set_bool!(settings.topbar.remember_position),
         "topbar_position_x" => {
-            let Some(parsed) = parse_signed(value).filter(|number| (-32768..=32767).contains(number)) else {
+            let Some(parsed) =
+                parse_signed(value).filter(|number| (-32768..=32767).contains(number))
+            else {
                 return false;
             };
             settings.topbar.position_x = parsed;
         }
         "topbar_position_y" => {
-            let Some(parsed) = parse_signed(value).filter(|number| (-32768..=32767).contains(number)) else {
+            let Some(parsed) =
+                parse_signed(value).filter(|number| (-32768..=32767).contains(number))
+            else {
                 return false;
             };
             settings.topbar.position_y = parsed;
         }
-        "layout_switch_shortcut" => set_string!(settings.input.layout_switch_shortcut, valid_switching_shortcut),
+        "layout_switch_shortcut" => set_string!(
+            settings.input.layout_switch_shortcut,
+            valid_switching_shortcut
+        ),
         "disable_encoding_shortcut" => set_bool!(settings.input.disable_encoding_shortcut),
         "map_numpad_to_bangla_numbers" => set_bool!(settings.input.map_numpad_to_bangla_numbers),
         "change_locale_to_bn_bd_when_layout_not_english" => {
-            set_bool!(settings.input.change_locale_to_bn_bd_when_layout_not_english)
+            set_bool!(
+                settings
+                    .input
+                    .change_locale_to_bn_bd_when_layout_not_english
+            )
         }
-        "ignore_caps_lock_state_in_bangla" => set_bool!(settings.input.ignore_caps_lock_state_in_bangla),
-        "select_candidate_using_number_keys" => set_bool!(settings.input.select_candidate_using_number_keys),
+        "ignore_caps_lock_state_in_bangla" => {
+            set_bool!(settings.input.ignore_caps_lock_state_in_bangla)
+        }
+        "select_candidate_using_number_keys" => {
+            set_bool!(settings.input.select_candidate_using_number_keys)
+        }
         "preferred_encoding" => {
             settings.input.preferred_encoding = match value {
                 "unicode" => TextEncoding::Unicode,
@@ -686,7 +712,11 @@ fn serialize(settings: &EngineSettings) -> String {
         settings.input.layout_switch_shortcut,
         boolean(settings.input.disable_encoding_shortcut),
         boolean(settings.input.map_numpad_to_bangla_numbers),
-        boolean(settings.input.change_locale_to_bn_bd_when_layout_not_english),
+        boolean(
+            settings
+                .input
+                .change_locale_to_bn_bd_when_layout_not_english
+        ),
         boolean(settings.input.ignore_caps_lock_state_in_bangla),
         boolean(settings.input.select_candidate_using_number_keys),
         encoding,
@@ -694,14 +724,20 @@ fn serialize(settings: &EngineSettings) -> String {
 }
 
 fn atomic_replace(destination: &Path, data: &[u8]) -> std::io::Result<()> {
-    let parent = destination.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let sequence = TEMP_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let temporary = parent.join(format!(
         ".suborno-settings-{}-{sequence}.tmp",
         std::process::id()
     ));
 
-    let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
     let write_result = (|| {
         file.write_all(data)?;
         file.sync_all()?;
@@ -726,11 +762,19 @@ fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn MoveFileExW(existing_file_name: *const u16, new_file_name: *const u16, flags: u32) -> i32;
+        fn MoveFileExW(
+            existing_file_name: *const u16,
+            new_file_name: *const u16,
+            flags: u32,
+        ) -> i32;
     }
 
     let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination: Vec<u16> = destination.as_os_str().encode_wide().chain(Some(0)).collect();
+    let destination: Vec<u16> = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
     // MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
     let success = unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 0x1 | 0x8) };
     if success != 0 {
@@ -748,8 +792,8 @@ fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        EngineSettings, SettingsStatus, SettingsStore, StartMode, SwitchingMode,
-        CandidateOrientation, TextEncoding,
+        CandidateOrientation, EngineSettings, SettingsStatus, SettingsStore, StartMode,
+        SwitchingMode, TextEncoding,
     };
     use std::{
         fs,
@@ -799,7 +843,9 @@ mod tests {
         settings.input.layout_switch_shortcut = "Alt+Shift".to_owned();
         settings.input.disable_encoding_shortcut = true;
         settings.input.map_numpad_to_bangla_numbers = false;
-        settings.input.change_locale_to_bn_bd_when_layout_not_english = false;
+        settings
+            .input
+            .change_locale_to_bn_bd_when_layout_not_english = false;
         settings.input.ignore_caps_lock_state_in_bangla = true;
         settings.input.select_candidate_using_number_keys = false;
         settings.input.preferred_encoding = TextEncoding::Ansi;
@@ -845,7 +891,11 @@ mod tests {
         assert!(!loaded.settings.learning_enabled);
         assert_eq!(loaded.settings.ui.theme_id, "suborno-dark");
         assert_eq!(store.save(&loaded.settings), SettingsStatus::Ok);
-        assert!(fs::read_to_string(&path).unwrap().starts_with("version=2\n"));
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .starts_with("version=2\n")
+        );
         let _ = fs::remove_file(path);
     }
 
