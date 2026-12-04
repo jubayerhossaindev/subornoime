@@ -14,6 +14,10 @@ path = "src/lib.rs"
 name = "Suborno"
 path = "src/bin/suborno.rs"
 
+[dependencies]
+unicode-normalization = "0.1"
+unicode-segmentation = "1.12"
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = [
     "Win32_Foundation",
