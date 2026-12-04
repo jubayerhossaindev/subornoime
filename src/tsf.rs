@@ -626,22 +626,70 @@ pub fn verify_registered_service() -> Result<()> {
             CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)?
         };
 
-        eprintln!("TSF_SELF_TEST: activating TSF thread manager");
-        let client_id = unsafe { thread_manager.Activate()? };
+        eprintln!("TSF_SELF_TEST: activating host TSF thread manager");
+        let _host_client_id = unsafe { thread_manager.Activate()? };
 
-        eprintln!("TSF_SELF_TEST: creating Suborno ITfTextInputProcessor");
-        let service: ITfTextInputProcessor = unsafe {
-            CoCreateInstance(&CLSID_SUBORNO_TEXT_SERVICE, None, CLSCTX_INPROC_SERVER)?
+        // Do not call ITfTextInputProcessor::Activate directly. The client ID
+        // passed to a text service is allocated by TSF for that service; the
+        // host application's ITfThreadMgr::Activate result is not a service ID.
+        // Activate the registered profile through TSF so the framework performs
+        // COM activation and calls the service with its own valid client ID.
+        let previous_language = unsafe { profiles.GetCurrentLanguage()? };
+        eprintln!("TSF_SELF_TEST: current input language is 0x{previous_language:04X}");
+        let changed_language = previous_language != LANGUAGE_ID_BENGALI_BANGLADESH;
+
+        let activation_result = (|| {
+            if changed_language {
+                eprintln!("TSF_SELF_TEST: switching test thread to Bengali language");
+                unsafe { profiles.ChangeCurrentLanguage(LANGUAGE_ID_BENGALI_BANGLADESH)? };
+            }
+
+            eprintln!("TSF_SELF_TEST: activating Suborno through ITfInputProcessorProfiles");
+            unsafe {
+                profiles.ActivateLanguageProfile(
+                    &CLSID_SUBORNO_TEXT_SERVICE,
+                    LANGUAGE_ID_BENGALI_BANGLADESH,
+                    &GUID_SUBORNO_BENGALI_PROFILE,
+                )?;
+            }
+
+            let mut active_language = 0u16;
+            let mut active_profile = GUID::from_u128(0);
+            unsafe {
+                profiles.GetActiveLanguageProfile(
+                    &CLSID_SUBORNO_TEXT_SERVICE,
+                    &mut active_language,
+                    &mut active_profile,
+                )?;
+            }
+            if active_language != LANGUAGE_ID_BENGALI_BANGLADESH
+                || active_profile != GUID_SUBORNO_BENGALI_PROFILE
+            {
+                eprintln!(
+                    "TSF_SELF_TEST: FAIL — active profile mismatch (lang=0x{active_language:04X}, profile={active_profile:?})"
+                );
+                return Err(E_FAIL.into());
+            }
+
+            eprintln!("TSF_SELF_TEST: PASS — TSF reports the Suborno Bengali profile as active");
+            Ok(())
+        })();
+
+        let restore_result = if changed_language {
+            eprintln!("TSF_SELF_TEST: restoring original input language");
+            unsafe { profiles.ChangeCurrentLanguage(previous_language) }
+        } else {
+            Ok(())
         };
 
-        eprintln!("TSF_SELF_TEST: activating Suborno text service");
-        unsafe { service.Activate(&thread_manager, client_id)? };
-        eprintln!("TSF_SELF_TEST: deactivating Suborno text service");
-        unsafe { service.Deactivate()? };
-        eprintln!("TSF_SELF_TEST: deactivating TSF thread manager");
-        unsafe { thread_manager.Deactivate()? };
+        eprintln!("TSF_SELF_TEST: deactivating host TSF thread manager");
+        let deactivate_result = unsafe { thread_manager.Deactivate() };
 
-        eprintln!("TSF_SELF_TEST: PASS — COM activation and TSF lifecycle completed");
+        activation_result?;
+        restore_result?;
+        deactivate_result?;
+
+        eprintln!("TSF_SELF_TEST: PASS — registered TSF profile activation completed");
         Ok(())
     })
 }
