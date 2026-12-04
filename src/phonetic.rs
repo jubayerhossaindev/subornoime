@@ -63,7 +63,7 @@ const TOKENS: &[TokenDef] = &[
     TokenDef { input: "ng", kind: TokenKind::NasalNg, output: "ং", dependent: "ঙ" },
     TokenDef { input: "gy", kind: TokenKind::Cluster, output: "জ্ঞ", dependent: "" },
     TokenDef { input: "jn", kind: TokenKind::Cluster, output: "জ্ঞ", dependent: "" },
-    TokenDef { input: "rh", kind: TokenKind::Consonant, output: "র্‌হ", dependent: "" },
+    TokenDef { input: "rh", kind: TokenKind::Consonant, output: "র্হ", dependent: "" },
     TokenDef { input: "sh", kind: TokenKind::Consonant, output: "শ", dependent: "" },
     TokenDef { input: "Sh", kind: TokenKind::Consonant, output: "ষ", dependent: "" },
     TokenDef { input: "a", kind: TokenKind::Vowel, output: "আ", dependent: "া" },
@@ -577,11 +577,11 @@ mod tests {
     fn implements_controls_digits_and_literal_grapheme_escapes() {
         let values = [
             (":danda:", "।"), (":ddanda:", "॥"), ("k:halant:", "ক্"),
-            ("k:halant:t", "ক্ত"), ("k:halant:a", "ক্ আ"),
+            ("k:halant:t", "ক্ত"), ("k:halant:a", "ক্আ"),
             ("k:halant-zwnj:", "ক্\u{200C}"), ("k:halant-zwj:", "ক্\u{200D}"),
             ("k:halant::zwnj:", "ক্\u{200C}"), ("k:boundary:a", "কআ"),
             (":zwnj:", ":zwnj:"), (":zwj:", ":zwj:"), (":halant:", ":halant:"),
-            (":nukta:", ":nukta:"), ("D:nukta:", "ড়"), ("0123456789", "০১২৩৪৫৬৭৮৯"),
+            (":nukta:", ":nukta:"), ("D:nukta:", "ড়"), ("0123456789", "০১২৩৪৫৬৭৮৯"),
             (r"\0", "0"), (r"\:", ":"), (r"\\", r"\"),
         ];
         for (input, expected) in values {
@@ -594,21 +594,21 @@ mod tests {
     fn keeps_incomplete_controls_pending_during_preedit() {
         assert_eq!(transliterate_preedit("ami:dan").as_deref(), Some("আমি"));
         assert_eq!(transliterate_word("ami:dan").as_deref(), Some("আমি:dan"));
-        assert_eq!(transliterate_preedit(r"abc\").as_deref(), Some("অব্চ"));
+        assert_eq!(transliterate_preedit(r"abc\").as_deref(), Some("আব্চ"));
     }
 
     #[test]
     fn generates_stable_ambiguity_candidates() {
         assert_eq!(generate_candidates("ch").first().map(String::as_str), Some("ছ"));
-        assert!(generate_candidates("ch").contains(&"চ্‌হ".to_owned()));
+        assert!(generate_candidates("ch").contains(&"চ্হ".to_owned()));
         assert_eq!(generate_candidates("ksh").first().map(String::as_str), Some("ক্ষ"));
-        assert!(generate_candidates("ksh").contains(&"ক্‌শ".to_owned()));
+        assert!(generate_candidates("ksh").contains(&"ক্শ".to_owned()));
         assert!(generate_candidates("aich").len() <= 16);
     }
 
     #[test]
     fn preserves_unknown_unicode_as_literal_text() {
         assert_eq!(transliterate_word("বাংলা").as_deref(), Some("বাংলা"));
-        assert_eq!(transliterate_word("hello!").as_deref(), Some("হেlলো!"));
+        assert_eq!(transliterate_word("hello!").as_deref(), Some("হেল্লো!"));
     }
 }
