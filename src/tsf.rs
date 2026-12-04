@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     ptr::{null, null_mut},
     rc::Rc,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 use windows::Win32::{
@@ -50,6 +50,8 @@ pub const GUID_SUBORNO_BENGALI_PROFILE: GUID =
 const GUID_PRESERVED_KEY_TOGGLE: GUID = GUID::from_u128(0x2b77aaf0_7686_4c5e_93a8_4e12b4e4f100);
 
 static LIVE_COM_OBJECTS: AtomicUsize = AtomicUsize::new(0);
+static TRACE_TSF_KEY_EVENTS: AtomicBool = AtomicBool::new(false);
+static TSF_KEY_TEST_CALLBACKS: AtomicUsize = AtomicUsize::new(0);
 static SERVER_LOCKS: AtomicUsize = AtomicUsize::new(0);
 
 struct ModuleObject;
@@ -542,18 +544,38 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             let key = wparam.0 as u32;
-            if is_modifier_key(key) || modifier_chord_is_down() {
+            if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
+                TSF_KEY_TEST_CALLBACKS.fetch_add(1, Ordering::AcqRel);
+            }
+            let modifier_key = is_modifier_key(key);
+            let modifier_chord = modifier_chord_is_down();
+            if modifier_key || modifier_chord {
+                if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
+                    eprintln!(
+                        "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} rejected modifier_key={modifier_key} modifier_chord={modifier_chord}"
+                    );
+                }
                 return Ok(BOOL(0));
             }
             let state = self.state.try_borrow().map_err(|_| Error::from(E_FAIL))?;
             if !state.enabled {
+                if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
+                    eprintln!("TSF_KEY_TRACE: OnTestKeyDown rejected because input mode is disabled");
+                }
                 return Ok(BOOL(0));
             }
             let composing = state
                 .contexts
                 .get(&context_id(context))
                 .is_some_and(|context| !context.raw_input.is_empty());
-            Ok(BOOL(i32::from(is_alpha_key(key) || composing)))
+            let accepted = is_alpha_key(key) || composing;
+            if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
+                eprintln!(
+                    "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} alpha={} composing={composing} accepted={accepted}",
+                    is_alpha_key(key)
+                );
+            }
+            Ok(BOOL(i32::from(accepted)))
         })
     }
 
@@ -863,6 +885,13 @@ pub fn verify_registered_service() -> Result<()> {
             }
 
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
+            let foreground_service = unsafe { keystroke_manager.GetForeground() };
+            match foreground_service {
+                Ok(class_id) => eprintln!("TSF_SELF_TEST: foreground text service CLSID is {class_id:?}"),
+                Err(error) => eprintln!("TSF_SELF_TEST: GetForeground returned {error}"),
+            }
+            TSF_KEY_TEST_CALLBACKS.store(0, Ordering::Release);
+            TRACE_TSF_KEY_EVENTS.store(true, Ordering::Release);
             // WM_KEYDOWN carries virtual-key identifiers (VK_A = 0x41),
             // not lowercase ASCII character codes (0x61).
             for key in b"AMI " {
@@ -870,6 +899,8 @@ pub fn verify_registered_service() -> Result<()> {
                 let lparam = windows::Win32::Foundation::LPARAM(1);
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
                 if should_eat.0 == 0 {
+                    TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
+                    eprintln!("TSF_SELF_TEST: key callbacks observed before failure: {}", TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire));
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}",
                         key
@@ -878,6 +909,8 @@ pub fn verify_registered_service() -> Result<()> {
                 }
                 let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
                 if was_eaten.0 == 0 {
+                    TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
+                    eprintln!("TSF_SELF_TEST: key callbacks observed before failure: {}", TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire));
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}",
                         key
@@ -885,7 +918,11 @@ pub fn verify_registered_service() -> Result<()> {
                     return Err(E_FAIL.into());
                 }
             }
-            eprintln!("TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr");
+            TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
+            eprintln!(
+                "TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr; callbacks={}",
+                TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
+            );
 
             let start_range = unsafe { test_context.GetStart(test_edit_cookie)? };
             let end_range = unsafe { test_context.GetEnd(test_edit_cookie)? };
