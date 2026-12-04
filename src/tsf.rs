@@ -1623,9 +1623,8 @@ fn register_server() -> Result<()> {
 
 fn unregister_server() -> Result<()> {
     let profile_result = with_com_apartment(|| {
-        let categories: ITfCategoryMgr = unsafe {
-            CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)?
-        };
+        let categories: ITfCategoryMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)? };
         // Remove every category this service has ever advertised. The UI
         // element capability is included for cleanup of earlier prototypes;
         // the current service does not implement ITfUIElementProvider.
