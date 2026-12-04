@@ -122,18 +122,32 @@ impl TestTextStore {
 
 impl ITextStoreACP_Impl for TestTextStore_Impl {
     fn AdviseSink(&self, riid: *const GUID, punk: Ref<'_, IUnknown>, _dwmask: u32) -> Result<()> {
+        eprintln!("TSF_TEST_STORE: AdviseSink entered");
         if riid.is_null() {
+            eprintln!("TSF_TEST_STORE: AdviseSink received a null IID");
             return Err(E_POINTER.into());
         }
-        if unsafe { *riid } != ITextStoreACPSink::IID {
+        let requested_iid = unsafe { *riid };
+        if requested_iid != ITextStoreACPSink::IID {
+            eprintln!(
+                "TSF_TEST_STORE: AdviseSink unexpected IID={requested_iid:?}; expected={:?}",
+                ITextStoreACPSink::IID
+            );
             return Err(E_NOINTERFACE.into());
         }
-        let unknown = punk.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
-        let sink: ITextStoreACPSink = unknown.cast()?;
+        let unknown = punk.as_ref().ok_or_else(|| {
+            eprintln!("TSF_TEST_STORE: AdviseSink received a null sink pointer");
+            Error::from(E_POINTER)
+        })?;
+        let sink: ITextStoreACPSink = unknown.cast().map_err(|error| {
+            eprintln!("TSF_TEST_STORE: cannot cast advised sink to ITextStoreACPSink: {error:?}");
+            error
+        })?;
         self.state
             .try_borrow_mut()
             .map_err(|_| Error::from(TF_E_LOCKED))?
             .sink = Some(sink);
+        eprintln!("TSF_TEST_STORE: AdviseSink completed");
         Ok(())
     }
 
@@ -1348,23 +1362,38 @@ pub fn verify_registered_service() -> Result<()> {
             let test_store_unknown: IUnknown = test_store.cast()?;
             let mut test_context = None;
             let mut test_edit_cookie = 0u32;
-            unsafe {
+            eprintln!("TSF_SELF_TEST: calling ITfDocumentMgr::CreateContext with ITextStoreACP");
+            if let Err(error) = unsafe {
                 document_manager.CreateContext(
                     _host_client_id,
                     0,
                     Some(&test_store_unknown),
                     &mut test_context,
                     &mut test_edit_cookie,
-                )?;
+                )
+            } {
+                eprintln!("TSF_SELF_TEST: CreateContext failed: {error:?}");
+                return Err(error);
             }
-            let test_context = test_context.ok_or_else(|| Error::from(E_FAIL))?;
+            eprintln!("TSF_SELF_TEST: CreateContext returned edit cookie {test_edit_cookie}");
+            let test_context = test_context.ok_or_else(|| {
+                eprintln!("TSF_SELF_TEST: CreateContext returned no ITfContext");
+                Error::from(E_FAIL)
+            })?;
             if test_store_state.borrow().sink.is_none() {
+                eprintln!("TSF_SELF_TEST: CreateContext did not call ITextStoreACP::AdviseSink");
                 return Err(E_FAIL.into());
             }
-            unsafe {
-                document_manager.Push(&test_context)?;
-                thread_manager.SetFocus(&document_manager)?;
+            eprintln!("TSF_SELF_TEST: ITextStoreACP::AdviseSink verified");
+            if let Err(error) = unsafe { document_manager.Push(&test_context) } {
+                eprintln!("TSF_SELF_TEST: ITfDocumentMgr::Push failed: {error:?}");
+                return Err(error);
             }
+            if let Err(error) = unsafe { thread_manager.SetFocus(&document_manager) } {
+                eprintln!("TSF_SELF_TEST: ITfThreadMgr::SetFocus failed: {error:?}");
+                return Err(error);
+            }
+            eprintln!("TSF_SELF_TEST: test document manager is pushed and focused");
 
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
             let foreground_service = unsafe { keystroke_manager.GetForeground() };
