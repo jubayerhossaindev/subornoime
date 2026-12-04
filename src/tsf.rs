@@ -1606,23 +1606,42 @@ fn register_server() -> Result<()> {
                 &GUID_TFCAT_TIP_KEYBOARD,
                 &CLSID_SUBORNO_TEXT_SERVICE,
             )?;
-            categories.RegisterCategory(
-                &CLSID_SUBORNO_TEXT_SERVICE,
-                &GUID_TFCAT_TIPCAP_UIELEMENTENABLED,
-                &CLSID_SUBORNO_TEXT_SERVICE,
-            )?;
         }
         Ok(())
     });
 
-    if registration.is_err() {
-        let _ = unregister_com_class();
+    match registration {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            if let Err(rollback_error) = unregister_server() {
+                eprintln!("Suborno TSF registration rollback failed: {rollback_error}");
+            }
+            Err(error)
+        }
     }
-    registration
 }
 
 fn unregister_server() -> Result<()> {
     let profile_result = with_com_apartment(|| {
+        let categories: ITfCategoryMgr = unsafe {
+            CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)?
+        };
+        // Remove every category this service has ever advertised. The UI
+        // element capability is included for cleanup of earlier prototypes;
+        // the current service does not implement ITfUIElementProvider.
+        unsafe {
+            let _ = categories.UnregisterCategory(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                &GUID_TFCAT_TIP_KEYBOARD,
+                &CLSID_SUBORNO_TEXT_SERVICE,
+            );
+            let _ = categories.UnregisterCategory(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                &GUID_TFCAT_TIPCAP_UIELEMENTENABLED,
+                &CLSID_SUBORNO_TEXT_SERVICE,
+            );
+        }
+
         let profiles: ITfInputProcessorProfiles = unsafe {
             CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?
         };
