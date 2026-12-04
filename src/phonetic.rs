@@ -1353,7 +1353,11 @@ mod tests {
             ("k:halant:M", "ক্M"),
         ];
         for (input, expected) in values {
-            assert_eq!(transliterate_word(input).as_deref(), Some(expected), "{input}");
+            assert_eq!(
+                transliterate_word(input).as_deref(),
+                Some(expected),
+                "{input}"
+            );
         }
     }
 
@@ -1388,7 +1392,10 @@ mod tests {
     fn candidate_generation_caps_at_sixteen_and_deduplicates() {
         let candidates = generate_candidates("chchchchchchchchchch");
         assert_eq!(candidates.len(), 16);
-        assert_eq!(candidates[0], transliterate_word("chchchchchchchchchch").unwrap());
+        assert_eq!(
+            candidates[0],
+            transliterate_word("chchchchchchchchchch").unwrap()
+        );
         assert_eq!(generate_candidates("x"), vec!["ক্ষ".to_owned()]);
         assert_eq!(generate_candidates("ngk"), vec!["ঙ্ক".to_owned()]);
         assert_eq!(generate_candidates("nk"), vec!["ংক".to_owned()]);
