@@ -101,7 +101,11 @@ impl InputSession {
             return InputStatus::Empty;
         }
 
-        let updated_code_points = self.raw_input.chars().count().saturating_add(input.chars().count());
+        let updated_code_points = self
+            .raw_input
+            .chars()
+            .count()
+            .saturating_add(input.chars().count());
         if updated_code_points > MAX_INPUT_CODE_POINTS {
             return InputStatus::InputLimit;
         }
@@ -299,8 +303,16 @@ mod tests {
         let candidates = session.candidates();
         assert_eq!(candidates.first().map(|item| item.text.as_str()), Some("ছ"));
         assert!(candidates.iter().any(|item| item.text == "চ্হ"));
-        assert!(candidates.iter().all(|item| item.source == CandidateSource::Layout));
-        assert!(candidates.windows(2).all(|pair| pair[0].score >= pair[1].score));
+        assert!(
+            candidates
+                .iter()
+                .all(|item| item.source == CandidateSource::Layout)
+        );
+        assert!(
+            candidates
+                .windows(2)
+                .all(|pair| pair[0].score >= pair[1].score)
+        );
     }
 
     #[test]
