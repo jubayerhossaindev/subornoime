@@ -863,7 +863,9 @@ pub fn verify_registered_service() -> Result<()> {
             }
 
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
-            for key in b"ami " {
+            // WM_KEYDOWN carries virtual-key identifiers (VK_A = 0x41),
+            // not lowercase ASCII character codes (0x61).
+            for key in b"AMI " {
                 let wparam = windows::Win32::Foundation::WPARAM(*key as usize);
                 let lparam = windows::Win32::Foundation::LPARAM(1);
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
@@ -905,7 +907,6 @@ pub fn verify_registered_service() -> Result<()> {
 
             unsafe {
                 document_manager.Pop(0)?;
-                thread_manager.SetFocus(None::<&ITfDocumentMgr>)?;
             }
             eprintln!(
                 "TSF_SELF_TEST: PASS — Bengali composition and commit verified in TSF context"
