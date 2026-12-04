@@ -32,7 +32,7 @@ fn run_native_dll_self_test() -> Result<(), String> {
         ));
     }
 
-    let address = unsafe { GetProcAddress(module, b"SubornoRunSelfTest\0".as_ptr()) };
+    let address = unsafe { GetProcAddress(module, c"SubornoRunSelfTest".as_ptr().cast()) };
     if address.is_null() {
         let error = std::io::Error::last_os_error();
         unsafe {
