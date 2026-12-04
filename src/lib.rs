@@ -11,6 +11,9 @@ pub mod phonetic;
 pub mod session;
 
 #[cfg(windows)]
+pub mod settings;
+
+#[cfg(windows)]
 pub use tsf::verify_registered_service;
 
 #[cfg(test)]
