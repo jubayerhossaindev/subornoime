@@ -1,0 +1,102 @@
+name: Rust Windows Build and Installer
+
+on:
+  push:
+    branches: [rust-minimal-foundation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Unit tests
+        run: cargo test --target x86_64-pc-windows-msvc
+
+      - name: Clippy
+        run: cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+
+      - name: Release build
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $compiler) {
+            $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $compiler)) {
+            throw "Inno Setup compiler was not found."
+          }
+          "ISCC_PATH=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build installer
+        shell: pwsh
+        run: '& "$env:ISCC_PATH" packaging/windows/suborno_installer.iss'
+
+      - name: Verify executable launch
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\Suborno.exe"
+          if (-not (Test-Path $exe)) { throw "Release executable is missing." }
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 2
+          if ($process.HasExited) { throw "Suborno.exe exited unexpectedly." }
+          if (-not $process.CloseMainWindow()) { Stop-Process -Id $process.Id -Force }
+          $process.WaitForExit(5000) | Out-Null
+          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+
+      - name: Verify install, launch, and uninstall lifecycle
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "packaging\windows\Output\Suborno-Setup-x64.exe"
+          if (-not (Test-Path $installer)) { throw "Installer was not produced." }
+
+          $install = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed with exit code $($install.ExitCode)." }
+
+          $installedDirectory = Join-Path $env:ProgramFiles "Suborno"
+          $installedExe = Join-Path $installedDirectory "Suborno.exe"
+          if (-not (Test-Path $installedExe)) { throw "Installed Suborno.exe is missing." }
+
+          $app = Start-Process -FilePath $installedExe -PassThru
+          Start-Sleep -Seconds 2
+          if ($app.HasExited) { throw "Installed Suborno.exe exited unexpectedly." }
+          if (-not $app.CloseMainWindow()) { Stop-Process -Id $app.Id -Force }
+          $app.WaitForExit(5000) | Out-Null
+          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+
+          $uninstaller = Join-Path $installedDirectory "unins000.exe"
+          if (-not (Test-Path $uninstaller)) { throw "Inno Setup uninstaller is missing." }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($remove.ExitCode)." }
+          if (Test-Path $installedDirectory) { throw "Application directory remains after uninstall." }
+
+          $uninstallKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B759A4B4-5A9E-4A4B-8B54-6C0A2D9E66F1}_is1"
+          if (Test-Path $uninstallKey) { throw "Suborno uninstall registry entry remains." }
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: suborno-rust-windows-x64
+          path: |
+            target/x86_64-pc-windows-msvc/release/Suborno.exe
+            packaging/windows/Output/Suborno-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
