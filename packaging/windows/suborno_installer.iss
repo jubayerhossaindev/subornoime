@@ -4,7 +4,7 @@
 #define MyAppId "B759A4B4-5A9E-4A4B-8B54-6C0A2D9E66F1"
 
 [Setup]
-AppId={{#MyAppId}
+AppId={{{#MyAppId}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
