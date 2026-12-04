@@ -1380,15 +1380,17 @@ pub fn verify_registered_service() -> Result<()> {
                 eprintln!("TSF_SELF_TEST: CreateContext returned no ITfContext");
                 Error::from(E_FAIL)
             })?;
-            if test_store_state.borrow().sink.is_none() {
-                eprintln!("TSF_SELF_TEST: CreateContext did not call ITextStoreACP::AdviseSink");
-                return Err(E_FAIL.into());
-            }
-            eprintln!("TSF_SELF_TEST: ITextStoreACP::AdviseSink verified");
+            // The TSF manager advises the text-store sink when the context
+            // is pushed onto the document stack, not when CreateContext returns.
             if let Err(error) = unsafe { document_manager.Push(&test_context) } {
                 eprintln!("TSF_SELF_TEST: ITfDocumentMgr::Push failed: {error:?}");
                 return Err(error);
             }
+            if test_store_state.borrow().sink.is_none() {
+                eprintln!("TSF_SELF_TEST: Push did not call ITextStoreACP::AdviseSink");
+                return Err(E_FAIL.into());
+            }
+            eprintln!("TSF_SELF_TEST: ITextStoreACP::AdviseSink verified after Push");
             if let Err(error) = unsafe { thread_manager.SetFocus(&document_manager) } {
                 eprintln!("TSF_SELF_TEST: ITfThreadMgr::SetFocus failed: {error:?}");
                 return Err(error);
