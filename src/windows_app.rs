@@ -10,27 +10,23 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
     Graphics::Gdi::HBRUSH,
-    System::{
-        LibraryLoader::GetModuleHandleW,
-        Threading::GetCurrentProcessId,
-    },
+    System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId},
     UI::{
         Input::KeyboardAndMouse::{
-            GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, INPUT, INPUT_0,
-            INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput,
-            ToUnicodeEx, VK_BACK, VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SPACE,
-            VK_TAB,
+            GetAsyncKeyState, GetKeyboardLayout, GetKeyboardState, INPUT, INPUT_0, INPUT_KEYBOARD,
+            KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, SendInput, ToUnicodeEx, VK_BACK,
+            VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SPACE, VK_TAB,
         },
         WindowsAndMessaging::{
-            CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-            GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, PostMessageW,
-            PostQuitMessage, RegisterClassW, SetWindowsHookExW, SetWindowTextW, ShowWindow,
-            TranslateMessage, UnhookWindowsHookEx, UpdateWindow, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT,
-            MSG, WNDCLASSW, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_CLOSE, WM_COMMAND,
-            WM_CREATE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-            WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WS_CHILD,
-            WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, CW_USEDEFAULT, LLKHF_INJECTED,
-            LLKHF_UP, LLMHF_INJECTED, SW_SHOW,
+            CW_USEDEFAULT, CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
+            DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId,
+            KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT,
+            PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowTextW,
+            SetWindowsHookExW, ShowWindow, TranslateMessage, UnhookWindowsHookEx, UpdateWindow,
+            WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY,
+            WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+            WM_SYSKEYUP, WM_XBUTTONDOWN, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_TABSTOP,
+            WS_VISIBLE,
         },
     },
 };
@@ -330,13 +326,12 @@ fn keyboard_event(info: &KBDLLHOOKSTRUCT) -> bool {
     false
 }
 
-unsafe extern "system" fn keyboard_hook(
-    code: i32,
-    w_param: WPARAM,
-    l_param: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn keyboard_hook(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
     if code >= 0
-        && matches!(w_param as u32, WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP)
+        && matches!(
+            w_param as u32,
+            WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP
+        )
         && l_param != 0
     {
         let info = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
@@ -351,11 +346,7 @@ unsafe extern "system" fn keyboard_hook(
     unsafe { CallNextHookEx(null_mut(), code, w_param, l_param) }
 }
 
-unsafe extern "system" fn mouse_hook(
-    code: i32,
-    w_param: WPARAM,
-    l_param: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn mouse_hook(code: i32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
     if code >= 0
         && matches!(
             w_param as u32,
@@ -401,7 +392,9 @@ unsafe fn create_child_controls(window: HWND, instance: HINSTANCE) {
             0,
             button_class.as_ptr(),
             button_text.as_ptr(),
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP
+            WS_CHILD
+                | WS_VISIBLE
+                | WS_TABSTOP
                 | windows_sys::Win32::UI::WindowsAndMessaging::BS_PUSHBUTTON,
             24,
             100,
