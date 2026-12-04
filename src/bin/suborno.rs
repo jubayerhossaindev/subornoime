@@ -1,9 +1,9 @@
-use std::{env, ptr::null_mut};
+use std::env;
 
 use windows::{
     core::PCWSTR,
     Win32::{
-        Foundation::{HWND, MB_ICONINFORMATION, MB_OK},
+        Foundation::{MB_ICONINFORMATION, MB_OK},
         UI::WindowsAndMessaging::MessageBoxW,
     },
 };
@@ -21,7 +21,7 @@ fn main() {
     let title: Vec<u16> = "Suborno".encode_utf16().chain(Some(0)).collect();
     unsafe {
         MessageBoxW(
-            HWND(null_mut()),
+            None,
             PCWSTR(message.as_ptr()),
             PCWSTR(title.as_ptr()),
             MB_OK | MB_ICONINFORMATION,
