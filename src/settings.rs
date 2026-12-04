@@ -230,9 +230,10 @@ impl SettingsStore {
         let file = match File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let mut result = SettingsLoadResult::default();
-                result.file_existed = false;
-                return result;
+                return SettingsLoadResult {
+                    file_existed: false,
+                    ..SettingsLoadResult::default()
+                };
             }
             Err(error) => {
                 return SettingsLoadResult {
@@ -811,6 +812,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn round_trips_all_version_two_settings() {
         let path = temporary_settings_path("roundtrip");
         let store = SettingsStore::new(&path);
