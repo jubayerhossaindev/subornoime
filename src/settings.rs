@@ -352,7 +352,7 @@ impl SettingsStore {
         }
 
         let parent = self.path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        if let Err(error) = fs::create_dir_all(parent) {
+        if fs::create_dir_all(parent).is_err() {
             return SettingsStatus::IoError;
         }
 
@@ -385,7 +385,7 @@ impl SettingsStore {
 }
 
 fn valid_value_string(value: &str) -> bool {
-    !value.is_empty() && !value.contains(['=', '\r', '\n', '\0'])
+    !value.is_empty() && value.chars().all(|character| !matches!(character, '=' | '\r' | '\n' | '\0'))
 }
 
 fn valid_layout_id(value: &str) -> bool {
@@ -407,7 +407,7 @@ fn valid_font_family(value: &str) -> bool {
         if character == '=' || character == '\r' || character == '\n' || character == '\0' {
             return false;
         }
-        if character as u32 < 0xA0 {
+        if (character as u32) < 0xA0 {
             character.is_ascii_alphanumeric()
                 || matches!(character, ' ' | '-' | '_' | '.' | '(' | ')')
         } else {
@@ -722,7 +722,7 @@ fn atomic_replace(destination: &Path, data: &[u8]) -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
-    use std::{os::windows::ffi::OsStrExt, ptr};
+    use std::os::windows::ffi::OsStrExt;
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
