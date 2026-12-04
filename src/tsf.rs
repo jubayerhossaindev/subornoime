@@ -22,7 +22,7 @@ use windows::Win32::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
     },
     UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
+        GetKeyState, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
         VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_A, VK_Z,
         VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5,
         VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
@@ -109,25 +109,43 @@ fn modifier_chord_is_down() -> bool {
 }
 
 fn ascii_from_virtual_key(key: u32) -> Option<char> {
+    let (shift_down, caps_lock_on) = unsafe {
+        (
+            GetKeyState(VK_SHIFT.0 as i32) < 0,
+            (GetKeyState(VK_CAPITAL.0 as i32) as u16 & 1) != 0,
+        )
+    };
+    ascii_with_modifiers(key, shift_down, caps_lock_on)
+}
+
+fn ascii_with_modifiers(key: u32, shift_down: bool, caps_lock_on: bool) -> Option<char> {
     if (b'A' as u32..=b'Z' as u32).contains(&key) {
-        return char::from_u32(key).map(|character| character.to_ascii_lowercase());
+        let character = char::from_u32(key)?;
+        return Some(if shift_down ^ caps_lock_on {
+            character.to_ascii_uppercase()
+        } else {
+            character.to_ascii_lowercase()
+        });
     }
     if (b'0' as u32..=b'9' as u32).contains(&key) {
-        return char::from_u32(key);
+        const UNSHIFTED: &[u8; 10] = b"0123456789";
+        const SHIFTED: &[u8; 10] = b")!@#$%^&*(";
+        let index = (key - b'0' as u32) as usize;
+        return Some(if shift_down { SHIFTED[index] } else { UNSHIFTED[index] } as char);
     }
 
     Some(match key {
-        value if value == VK_OEM_1.0 as u32 => ';',
-        value if value == VK_OEM_PLUS.0 as u32 => '=',
-        value if value == VK_OEM_COMMA.0 as u32 => ',',
-        value if value == VK_OEM_MINUS.0 as u32 => '-',
-        value if value == VK_OEM_PERIOD.0 as u32 => '.',
-        value if value == VK_OEM_2.0 as u32 => '/',
-        value if value == VK_OEM_3.0 as u32 => '`',
-        value if value == VK_OEM_4.0 as u32 => '[',
-        value if value == VK_OEM_5.0 as u32 => '\\',
-        value if value == VK_OEM_6.0 as u32 => ']',
-        value if value == VK_OEM_7.0 as u32 => '\'',
+        value if value == VK_OEM_1.0 as u32 => if shift_down { ':' } else { ';' },
+        value if value == VK_OEM_PLUS.0 as u32 => if shift_down { '+' } else { '=' },
+        value if value == VK_OEM_COMMA.0 as u32 => if shift_down { '<' } else { ',' },
+        value if value == VK_OEM_MINUS.0 as u32 => if shift_down { '_' } else { '-' },
+        value if value == VK_OEM_PERIOD.0 as u32 => if shift_down { '>' } else { '.' },
+        value if value == VK_OEM_2.0 as u32 => if shift_down { '?' } else { '/' },
+        value if value == VK_OEM_3.0 as u32 => if shift_down { '~' } else { '`' },
+        value if value == VK_OEM_4.0 as u32 => if shift_down { '{' } else { '[' },
+        value if value == VK_OEM_5.0 as u32 => if shift_down { '|' } else { '\\' },
+        value if value == VK_OEM_6.0 as u32 => if shift_down { '}' } else { ']' },
+        value if value == VK_OEM_7.0 as u32 => if shift_down { '"' } else { '\'' },
         _ => return None,
     })
 }
@@ -472,8 +490,8 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                     if context_state.raw_input.len() >= 96 {
                         return Ok(BOOL(0));
                     }
-                    if let Some(character) = char::from_u32(key) {
-                        context_state.raw_input.push(character.to_ascii_lowercase());
+                    if let Some(character) = ascii_from_virtual_key(key) {
+                        context_state.raw_input.push(character);
                     }
                     let preedit = phonetic::transliterate_preedit(&context_state.raw_input)
                         .unwrap_or_else(|| context_state.raw_input.clone());
@@ -499,7 +517,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                         .unwrap_or_else(|| context_state.raw_input.clone());
                     Some((EditAction::Finish(committed), false))
                 } else if composing && key == VK_TAB.0 as u32 {
-                    let committed = phonetic::transliterate_preedit(&context_state.raw_input)
+                    let committed = phonetic::transliterate_word(&context_state.raw_input)
                         .unwrap_or_else(|| context_state.raw_input.clone());
                     Some((EditAction::Finish(committed), false))
                 } else if composing {
@@ -1014,4 +1032,26 @@ unsafe extern "system" {
     ) -> i32;
     fn RegCloseKey(key: *mut c_void) -> i32;
     fn RegDeleteTreeW(key: *mut c_void, subkey: *const u16) -> i32;
+}
+
+#[cfg(test)]
+mod key_character_tests {
+    use super::ascii_with_modifiers;
+
+    #[test]
+    fn letters_follow_shift_caps_lock_xor() {
+        assert_eq!(ascii_with_modifiers(b't' as u32, false, false), Some('t'));
+        assert_eq!(ascii_with_modifiers(b't' as u32, true, false), Some('T'));
+        assert_eq!(ascii_with_modifiers(b't' as u32, false, true), Some('T'));
+        assert_eq!(ascii_with_modifiers(b't' as u32, true, true), Some('t'));
+    }
+
+    #[test]
+    fn number_row_and_punctuation_follow_shift_state() {
+        assert_eq!(ascii_with_modifiers(b'1' as u32, false, false), Some('1'));
+        assert_eq!(ascii_with_modifiers(b'1' as u32, true, false), Some('!'));
+        assert_eq!(ascii_with_modifiers(VK_OEM_1.0 as u32, false, false), Some(';'));
+        assert_eq!(ascii_with_modifiers(VK_OEM_1.0 as u32, true, false), Some(':'));
+        assert_eq!(ascii_with_modifiers(VK_OEM_5.0 as u32, true, false), Some('|'));
+    }
 }
