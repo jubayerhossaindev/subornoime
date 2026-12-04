@@ -5,7 +5,7 @@
 pub mod tsf;
 
 #[cfg(windows)]
-mod phonetic;
+pub mod phonetic;
 
 #[cfg(windows)]
 pub use tsf::verify_registered_service;
