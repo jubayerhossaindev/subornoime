@@ -19,10 +19,10 @@ use windows::Win32::{
         CoUninitialize, FORMATETC, IClassFactory, IDataObject,
     },
     UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU, VK_LWIN,
+        GetKeyState, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU, VK_LWIN,
         VK_MENU, VK_NUMLOCK, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
         VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
-        VK_SPACE, VK_TAB, VK_UP, VK_Z,
+        VK_SPACE, VK_TAB, VK_UP,
     },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
@@ -1078,7 +1078,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             let accepted = is_text_key(key) || composing;
             if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
                 eprintln!(
-                    "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} alpha={} composing={composing} accepted={accepted}",
+                    "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} text={} composing={composing} accepted={accepted}",
                     is_text_key(key)
                 );
             }
