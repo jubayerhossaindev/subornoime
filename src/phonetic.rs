@@ -91,7 +91,10 @@ pub fn transliterate_word(word: &str) -> Option<String> {
         return Some(value.to_owned());
     }
 
-    if !word.chars().all(|character| character.is_ascii_alphabetic()) {
+    if !word
+        .chars()
+        .all(|character| character.is_ascii_alphabetic())
+    {
         return None;
     }
 
