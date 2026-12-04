@@ -3,9 +3,9 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    ffi::c_void,
     fs::{self, OpenOptions},
     io::Write,
-    ffi::c_void,
     mem::ManuallyDrop,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
@@ -86,11 +86,7 @@ impl TsfSelfTestTrace {
             eprintln!("TSF_SELF_TEST: cannot reset diagnostic log: {error}");
             Error::from(E_FAIL)
         })?;
-        fs::write(
-            &enabled_marker,
-            format!("pid={}\\n", std::process::id()),
-        )
-        .map_err(|error| {
+        fs::write(&enabled_marker, format!("pid={}\\n", std::process::id())).map_err(|error| {
             eprintln!("TSF_SELF_TEST: cannot enable cross-process tracing: {error}");
             Error::from(E_FAIL)
         })?;
@@ -1539,7 +1535,10 @@ pub fn verify_registered_service() -> Result<()> {
                 let lparam = windows::Win32::Foundation::LPARAM(1);
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
                 if should_eat.0 == 0 {
-                    eprintln!("TSF_SELF_TEST: callback trace before rejection:\n{}", trace.read());
+                    eprintln!(
+                        "TSF_SELF_TEST: callback trace before rejection:\n{}",
+                        trace.read()
+                    );
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}",
                         key
@@ -1548,7 +1547,10 @@ pub fn verify_registered_service() -> Result<()> {
                 }
                 let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
                 if was_eaten.0 == 0 {
-                    eprintln!("TSF_SELF_TEST: callback trace before KeyDown rejection:\n{}", trace.read());
+                    eprintln!(
+                        "TSF_SELF_TEST: callback trace before KeyDown rejection:\n{}",
+                        trace.read()
+                    );
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}",
                         key
@@ -1556,10 +1558,11 @@ pub fn verify_registered_service() -> Result<()> {
                     return Err(E_FAIL.into());
                 }
             }
-            eprintln!("TSF_SELF_TEST: cross-process key callback trace:\n{}", trace.read());
             eprintln!(
-                "TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr"
+                "TSF_SELF_TEST: cross-process key callback trace:\n{}",
+                trace.read()
             );
+            eprintln!("TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr");
 
             let committed_text = String::from_utf16_lossy(&test_store_state.borrow().text);
             eprintln!("TSF_SELF_TEST: committed text from TSF context: {committed_text:?}");
