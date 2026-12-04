@@ -1,21 +1,21 @@
-name: Rust Windows Build and Installer
+name: Native Rust TSF Build and Installer
 
 on:
   push:
-    branches: [rust-minimal-foundation]
+    branches: [rust-tsf-ime]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  windows-x64:
+  windows-x64-tsf:
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install stable Rust
+      - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -33,70 +33,73 @@ jobs:
       - name: Release build
         run: cargo build --release --target x86_64-pc-windows-msvc
 
+      - name: Verify no keyboard hook or SendInput path
+        shell: pwsh
+        run: |
+          $source = Get-ChildItem src -Recurse -File -Filter *.rs | Get-Content -Raw
+          if ($source -match "WH_KEYBOARD_LL|WH_MOUSE_LL|SetWindowsHookEx|SendInput|GetAsyncKeyState") {
+            throw "A global keyboard hook or synthetic input API was found in the Rust source."
+          }
+
+      - name: Verify EXE and TSF DLL
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "target\\x86_64-pc-windows-msvc\\release\\Suborno.exe"
+          $dll = Join-Path $PWD "target\\x86_64-pc-windows-msvc\\release\\SubornoTsf.dll"
+          if (-not (Test-Path $exe)) { throw "Suborno.exe was not built." }
+          if (-not (Test-Path $dll)) { throw "SubornoTsf.dll was not built." }
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
           $compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
-          if (-not $compiler) {
-            $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-          }
-          if (-not (Test-Path $compiler)) {
-            throw "Inno Setup compiler was not found."
-          }
+          if (-not $compiler) { $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe" }
+          if (-not (Test-Path $compiler)) { throw "ISCC.exe not found." }
           "ISCC_PATH=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build installer
         shell: pwsh
         run: '& "$env:ISCC_PATH" packaging/windows/suborno_installer.iss'
 
-      - name: Verify executable launch
+      - name: Install and activate native TSF service
         shell: pwsh
         run: |
-          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\Suborno.exe"
-          if (-not (Test-Path $exe)) { throw "Release executable is missing." }
-          $process = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 2
-          if ($process.HasExited) { throw "Suborno.exe exited unexpectedly." }
-          if (-not $process.CloseMainWindow()) { Stop-Process -Id $process.Id -Force }
-          $process.WaitForExit(5000) | Out-Null
-          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
-
-      - name: Verify install, launch, and uninstall lifecycle
-        shell: pwsh
-        run: |
-          $installer = Join-Path $PWD "packaging\windows\Output\Suborno-Setup-x64.exe"
-          if (-not (Test-Path $installer)) { throw "Installer was not produced." }
-
+          $installer = Join-Path $PWD "packaging\\windows\\Output\\Suborno-Setup-x64.exe"
+          if (-not (Test-Path $installer)) { throw "Installer is missing." }
           $install = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Installer failed with exit code $($install.ExitCode)." }
+          if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
 
-          $installedDirectory = Join-Path $env:ProgramFiles "Suborno"
-          $installedExe = Join-Path $installedDirectory "Suborno.exe"
-          if (-not (Test-Path $installedExe)) { throw "Installed Suborno.exe is missing." }
+          $classKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}\\InprocServer32"
+          if (-not (Test-Path $classKey)) { throw "TSF COM registration missing." }
+          $dll = (Get-Item $classKey).GetValue("")
+          if (-not (Test-Path $dll)) { throw "Registered TSF DLL path is invalid: $dll" }
 
-          $app = Start-Process -FilePath $installedExe -PassThru
-          Start-Sleep -Seconds 2
-          if ($app.HasExited) { throw "Installed Suborno.exe exited unexpectedly." }
-          if (-not $app.CloseMainWindow()) { Stop-Process -Id $app.Id -Force }
-          $app.WaitForExit(5000) | Out-Null
-          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          $profileKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\CTF\\TIP\\{E1CC38E7-F986-4371-BA1D-A527CA600677}"
+          $exe = Join-Path $env:ProgramFiles "Suborno\\Suborno.exe"
+          if (-not (Test-Path $exe)) { throw "Installed Suborno.exe missing." }
+          $probe = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          if ($probe.ExitCode -ne 0) { throw "TSF COM activation / profile test failed: $($probe.ExitCode)" }
 
-          $uninstaller = Join-Path $installedDirectory "unins000.exe"
-          if (-not (Test-Path $uninstaller)) { throw "Inno Setup uninstaller is missing." }
+      - name: Uninstall and verify COM cleanup
+        shell: pwsh
+        run: |
+          $directory = Join-Path $env:ProgramFiles "Suborno"
+          $uninstaller = Join-Path $directory "unins000.exe"
+          if (-not (Test-Path $uninstaller)) { throw "Uninstaller missing." }
           $remove = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($remove.ExitCode)." }
-          if (Test-Path $installedDirectory) { throw "Application directory remains after uninstall." }
+          if ($remove.ExitCode -ne 0) { throw "Uninstaller failed: $($remove.ExitCode)" }
+          if (Test-Path $directory) { throw "Suborno install directory remains." }
+          $classKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}"
+          if (Test-Path $classKey) { throw "Suborno COM CLSID still registered." }
 
-          $uninstallKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B759A4B4-5A9E-4A4B-8B54-6C0A2D9E66F1}_is1"
-          if (Test-Path $uninstallKey) { throw "Suborno uninstall registry entry remains." }
-
-      - name: Upload release artifacts
+      - name: Upload native TSF release
         uses: actions/upload-artifact@v4
         with:
-          name: suborno-rust-windows-x64
+          name: suborno-native-tsf-windows-x64
           path: |
             target/x86_64-pc-windows-msvc/release/Suborno.exe
+            target/x86_64-pc-windows-msvc/release/SubornoTsf.dll
             packaging/windows/Output/Suborno-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14

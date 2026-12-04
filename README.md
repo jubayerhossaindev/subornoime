@@ -1,53 +1,59 @@
-# Suborno — Minimal Rust Edition
+# Suborno — Native Rust TSF Edition
 
-This branch is an isolated Rust migration experiment for the first small Windows release.
+This branch replaces the standalone keyboard-hook prototype with a native Windows Text Services Framework (TSF) text service implemented in Rust.
 
-## First-release scope
+## Native TSF design
 
-- Native Win32 desktop window named `Suborno`.
-- Global low-level keyboard hook while the application is running.
-- `Ctrl+Alt+B` toggles Bangla typing.
-- Type a supported Roman word and press Space, Enter, Tab, or punctuation to replace it with Bengali.
-- Backspace edits the pending Roman word.
-- A global mouse hook cancels a pending word when the user clicks elsewhere.
-- No database, network connection, background service, or auto-start entry.
-- Inno Setup installer output: `Suborno-Setup-x64.exe`.
+- `Suborno.exe`: small native Win32 control/verification shell.
+- `SubornoTsf.dll`: in-process COM TSF server built as a Rust `cdylib`.
+- COM activation exports: `DllGetClassObject`, `DllCanUnloadNow`, `DllRegisterServer`, and `DllUnregisterServer`.
+- Text service interfaces: `ITfTextInputProcessor` and `ITfKeyEventSink`.
+- Composition interfaces: `ITfContextComposition`, `ITfCompositionSink`, and `ITfEditSession`.
+- Text is updated inside the focused application's TSF edit session through `ITfRange::SetText`. It is not injected with SendInput.
+- The legacy Suborno CLSID and Bengali profile GUID are preserved.
+- Language profile: Bengali (Bangladesh), LANGID `0x0845`.
+- Ctrl+Alt+B is registered as a TSF preserved key.
+- The input core is in-memory and has no database.
 
-## Important limitations
+## Explicitly excluded
 
-This is a **standalone keyboard-hook typing utility, not a full Windows TSF input method**. It does not register a TSF language profile, provide TSF candidate UI, or claim full compatibility with all Windows applications. Windows UIPI prevents a standard-integrity process from injecting input into higher-integrity elevated processes. Some games, protected applications, and sandboxed environments can ignore injected input.
+There is no `WH_KEYBOARD_LL`, `WH_MOUSE_LL`, `SetWindowsHookEx`, or `SendInput` path. Windows TSF delivers key events to the text service for the focused text context.
 
-The phonetic converter is deliberately limited to a small built-in word list and a basic token parser. It is not complete Avro or legacy Suborno layout parity. Unsupported words remain Roman text. The x64 installer does not provide a 32-bit text-service DLL.
+## Current implementation boundary
 
-The application is only active while its window is running. Closing the window removes the keyboard and mouse hooks.
+This is a real native TSF COM text service with composition-based Bengali phonetic typing. It is **not yet feature-parity with the full legacy C++ service**: the legacy per-layout engine, full keyboard layout set, candidate list UI, display attributes, text-edit/thread-focus sinks, settings persistence, and complete Avro rule corpus still require porting. The first Rust TSF pass must pass COM activation and profile registration checks before interactive typing can be accepted.
 
-## Build requirements
+## Build (Windows x64)
 
-- Windows 10 or later, x64
-- Rust stable with `x86_64-pc-windows-msvc`
-- Visual Studio Build Tools with MSVC and Windows SDK
-- Inno Setup 6 or 7
+Requirements: Windows 10+, Rust stable, MSVC Build Tools + Windows SDK, Inno Setup 6 or 7.
 
-Open an MSVC Developer Command Prompt in the repository root:
+From an MSVC Developer Command Prompt:
 
 ```cmd
 rustup target add x86_64-pc-windows-msvc
-scripts\build-release.cmd
+cargo fmt --all -- --check
+cargo test --target x86_64-pc-windows-msvc
+cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+cargo build --release --target x86_64-pc-windows-msvc
+ISCC.exe packaging\windows\suborno_installer.iss
 ```
 
-Build outputs:
+Outputs:
 
 - `target\x86_64-pc-windows-msvc\release\Suborno.exe`
+- `target\x86_64-pc-windows-msvc\release\SubornoTsf.dll`
 - `packaging\windows\Output\Suborno-Setup-x64.exe`
 
-To test the installer lifecycle, open an elevated Command Prompt and run:
+The Inno Setup installer registers the DLL as an in-process COM server and adds/enables the Suborno Bengali TSF profile. Uninstall invokes DLL unregister and removes the application files.
+
+## Verification
+
+After installation, run:
 
 ```cmd
-scripts\verify-installer.cmd
+"%ProgramFiles%\Suborno\Suborno.exe" --self-test
 ```
 
-## Automated validation
+This verifies that the language profile is enabled, the TSF thread manager activates, the registered COM class can be instantiated, and the text service Activate/Deactivate cycle succeeds.
 
-GitHub Actions runs formatting, unit tests, Clippy, Release compilation, executable launch, installer compilation, silent installation, installed application launch, uninstallation, and application-directory/uninstall-registry cleanup checks.
-
-Successful build and installer checks do not prove interactive typing correctness in every application. Manually test Notepad and another desktop application before treating this first release as accepted.
+Actual keystroke-to-text behaviour still requires a human test in Notepad and another Windows text application. Do not mark full legacy C++ parity complete based only on build or COM activation.

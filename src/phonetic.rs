@@ -1,7 +1,5 @@
-//! Minimal database-free phonetic conversion core.
-//!
-//! This first release intentionally supports a small built-in word list and
-//! a limited token parser. It is not advertised as Avro-compatible.
+//! Small in-memory Bengali phonetic converter used by the first native TSF port.
+//! It deliberately has no database, file I/O, global hook, or synthetic key injection.
 
 #[derive(Clone, Copy)]
 enum Token {
@@ -11,18 +9,11 @@ enum Token {
 
 const TOKENS: &[(&str, Token)] = &[
     ("chh", Token::Consonant("ছ")),
-    ("kSh", Token::Consonant("ক্ষ")),
-    ("aa", Token::Vowel("আ", "া")),
-    ("ii", Token::Vowel("ঈ", "ী")),
-    ("uu", Token::Vowel("ঊ", "ূ")),
-    ("oi", Token::Vowel("ঐ", "ৈ")),
-    ("ou", Token::Vowel("ঔ", "ৌ")),
+    ("ksh", Token::Consonant("ক্ষ")),
     ("kh", Token::Consonant("খ")),
     ("gh", Token::Consonant("ঘ")),
-    ("ch", Token::Consonant("ছ")),
+    ("ch", Token::Consonant("চ")),
     ("jh", Token::Consonant("ঝ")),
-    ("Th", Token::Consonant("ঠ")),
-    ("Dh", Token::Consonant("ঢ")),
     ("th", Token::Consonant("থ")),
     ("dh", Token::Consonant("ধ")),
     ("ph", Token::Consonant("ফ")),
@@ -30,15 +21,16 @@ const TOKENS: &[(&str, Token)] = &[
     ("sh", Token::Consonant("শ")),
     ("ng", Token::Consonant("ঙ")),
     ("ny", Token::Consonant("ঞ")),
+    ("aa", Token::Vowel("আ", "া")),
+    ("ii", Token::Vowel("ঈ", "ী")),
+    ("uu", Token::Vowel("ঊ", "ূ")),
+    ("oi", Token::Vowel("ঐ", "ৈ")),
+    ("ou", Token::Vowel("ঔ", "ৌ")),
     ("a", Token::Vowel("আ", "া")),
     ("i", Token::Vowel("ই", "ি")),
     ("u", Token::Vowel("উ", "ু")),
     ("e", Token::Vowel("এ", "ে")),
     ("o", Token::Vowel("ও", "ো")),
-    ("T", Token::Consonant("ট")),
-    ("D", Token::Consonant("ড")),
-    ("N", Token::Consonant("ণ")),
-    ("S", Token::Consonant("ষ")),
     ("k", Token::Consonant("ক")),
     ("g", Token::Consonant("গ")),
     ("c", Token::Consonant("চ")),
@@ -62,17 +54,20 @@ const TOKENS: &[(&str, Token)] = &[
     ("x", Token::Consonant("ক্স")),
 ];
 
-pub fn transliterate_word(word: &str) -> Option<String> {
-    if word.is_empty() || word.len() > 48 || !word.is_ascii() {
+pub fn transliterate_word(input: &str) -> Option<String> {
+    if input.is_empty() || input.len() > 96 || !input.is_ascii() {
         return None;
     }
 
-    let normalized = word.to_ascii_lowercase();
-    let common = match normalized.as_str() {
+    let word = input.to_ascii_lowercase();
+    let common = match word.as_str() {
         "ami" => Some("আমি"),
         "tumi" => Some("তুমি"),
+        "amra" => Some("আমরা"),
+        "tomra" => Some("তোমরা"),
         "bangla" => Some("বাংলা"),
         "banglay" => Some("বাংলায়"),
+        "bangladesh" => Some("বাংলাদেশ"),
         "bhasha" => Some("ভাষা"),
         "bhalo" | "valo" => Some("ভালো"),
         "bhalobasha" => Some("ভালোবাসা"),
@@ -81,21 +76,19 @@ pub fn transliterate_word(word: &str) -> Option<String> {
         "kemon" => Some("কেমন"),
         "ki" => Some("কি"),
         "korbo" => Some("করব"),
+        "kori" => Some("করি"),
+        "koro" => Some("করো"),
         "lekha" => Some("লেখা"),
         "boi" => Some("বই"),
         "suborno" => Some("সুবর্ণ"),
-        "bangladesh" => Some("বাংলাদেশ"),
+        "dhonnobad" => Some("ধন্যবাদ"),
+        "shubho" => Some("শুভ"),
+        "sokal" => Some("সকাল"),
+        "rat" => Some("রাত"),
         _ => None,
     };
     if let Some(value) = common {
         return Some(value.to_owned());
-    }
-
-    if !word
-        .chars()
-        .all(|character| character.is_ascii_alphabetic())
-    {
-        return None;
     }
 
     let mut output = String::new();
@@ -111,11 +104,7 @@ pub fn transliterate_word(word: &str) -> Option<String> {
 
         match token {
             Token::Vowel(independent, sign) => {
-                if previous_was_consonant {
-                    output.push_str(sign);
-                } else {
-                    output.push_str(independent);
-                }
+                output.push_str(if previous_was_consonant { sign } else { independent });
                 previous_was_consonant = false;
             }
             Token::Consonant(letter) => {
@@ -142,26 +131,20 @@ mod tests {
         assert_eq!(transliterate_word("tumi").as_deref(), Some("তুমি"));
         assert_eq!(transliterate_word("bangla").as_deref(), Some("বাংলা"));
         assert_eq!(transliterate_word("bhasha").as_deref(), Some("ভাষা"));
-        assert_eq!(transliterate_word("bhalobasha").as_deref(), Some("ভালোবাসা"));
+        assert_eq!(transliterate_word("dhonnobad").as_deref(), Some("ধন্যবাদ"));
     }
 
     #[test]
-    fn parses_basic_vowel_signs_and_conjuncts() {
+    fn converts_basic_phonetic_sequences() {
         assert_eq!(transliterate_word("ka").as_deref(), Some("কা"));
         assert_eq!(transliterate_word("ki").as_deref(), Some("কি"));
         assert_eq!(transliterate_word("kri").as_deref(), Some("ক্রি"));
-        assert_eq!(transliterate_word("Th").as_deref(), Some("ঠ"));
     }
 
     #[test]
-    fn leaves_unsupported_input_unchanged() {
-        assert_eq!(transliterate_word("hello123"), None);
+    fn rejects_empty_non_ascii_and_oversized_input() {
         assert_eq!(transliterate_word(""), None);
-        assert_eq!(transliterate_word("অ"), None);
-    }
-
-    #[test]
-    fn rejects_oversized_words() {
-        assert_eq!(transliterate_word(&"a".repeat(49)), None);
+        assert_eq!(transliterate_word("বাংলা"), None);
+        assert_eq!(transliterate_word(&"a".repeat(97)), None);
     }
 }
