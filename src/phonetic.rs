@@ -250,13 +250,12 @@ fn process_token(
             append_consonant(token.output, text, state, can_nukta, !matches!(token.input, "R" | "Rh" | "Y" | "ch-alt" | "sh-alt"));
         }
         TokenKind::NasalNg => {
-            let next_is_vowel_or_velar = match_token(input, next_offset)
-                .is_some_and(|(next, _)| next.kind == TokenKind::Vowel || is_velar_token(input, next_offset));
-            if next_is_vowel_or_velar {
-                append_consonant(token.dependent, text, state, can_nukta, true);
-            } else if match_token(input, next_offset).is_none()
-                && !matches!(*state, ParserState::ConsonantRun | ParserState::AfterVowel)
-            {
+            let next = match_token(input, next_offset);
+            let next_is_vowel_or_velar = next
+                .is_some_and(|(following, _)| following.kind == TokenKind::Vowel || is_velar_token(input, next_offset));
+            let word_final_after_boundary = next.is_none()
+                && !matches!(*state, ParserState::ConsonantRun | ParserState::AfterVowel);
+            if next_is_vowel_or_velar || word_final_after_boundary {
                 append_consonant(token.dependent, text, state, can_nukta, true);
             } else {
                 append_sign(token.output, text, state, can_nukta);
@@ -415,20 +414,19 @@ fn parse_internal(
                 continue;
             }
 
-            if let Some(sites) = selected_sites {
-                if site_index < sites.len() && sites[site_index].offset == offset {
-                    let site = &sites[site_index];
-                    let choice = choices.and_then(|values| values.get(site_index)).copied().unwrap_or(0);
-                    site_index += 1;
-                    if choice > 0 {
-                        if let Some(alternative) = site.alternatives.get(choice - 1) {
-                            for alternative_token in alternative {
-                                process_token(*alternative_token, input, offset + site.byte_length, &mut text, &mut state, &mut can_nukta);
-                            }
-                            offset += site.byte_length;
-                            continue;
-                        }
+            if let Some(sites) = selected_sites
+                && site_index < sites.len()
+                && sites[site_index].offset == offset
+            {
+                let site = &sites[site_index];
+                let choice = choices.and_then(|values| values.get(site_index)).copied().unwrap_or(0);
+                site_index += 1;
+                if choice > 0 && let Some(alternative) = site.alternatives.get(choice - 1) {
+                    for alternative_token in alternative {
+                        process_token(*alternative_token, input, offset + site.byte_length, &mut text, &mut state, &mut can_nukta);
                     }
+                    offset += site.byte_length;
+                    continue;
                 }
             }
 
