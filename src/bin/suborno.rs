@@ -3,14 +3,14 @@ use std::env;
 use windows::{
     core::PCWSTR,
     Win32::{
-        Foundation::{MB_ICONINFORMATION, MB_OK},
+        UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK},
         UI::WindowsAndMessaging::MessageBoxW,
     },
 };
 
 fn main() {
     if env::args().any(|argument| argument == "--self-test") {
-        if let Err(error) = suborno::verify_registered_service() {
+        if let Err(error) = SubornoTsf::verify_registered_service() {
             eprintln!("Suborno TSF activation check failed: {error}");
             std::process::exit(1);
         }
