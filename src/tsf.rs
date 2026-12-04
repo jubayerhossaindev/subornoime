@@ -758,11 +758,10 @@ fn unregister_server() -> Result<()> {
 
 fn with_com_apartment<T>(callback: impl FnOnce() -> Result<T>) -> Result<T> {
     let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let should_uninitialize = match initialized {
-        Ok(()) => true,
-        Err(error) if error.code() == HRESULT(0x80010106u32 as i32) => false,
-        Err(error) => return Err(error),
-    };
+    let should_uninitialize = initialized.0 >= 0;
+    if !should_uninitialize && initialized.0 != 0x80010106u32 as i32 {
+        return Err(initialized.into());
+    }
     let result = callback();
     if should_uninitialize {
         unsafe { CoUninitialize(); }
