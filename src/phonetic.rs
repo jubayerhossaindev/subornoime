@@ -34,7 +34,7 @@ const TOKENS: &[TokenDef] = &[
     TokenDef { input: "jny", kind: TokenKind::Cluster, output: "জ্ঞ", dependent: "" },
     TokenDef { input: "Th", kind: TokenKind::Consonant, output: "ঠ", dependent: "" },
     TokenDef { input: "Dh", kind: TokenKind::Consonant, output: "ঢ", dependent: "" },
-    TokenDef { input: "Rh", kind: TokenKind::Consonant, output: "ঢ়", dependent: "" },
+    TokenDef { input: "Rh", kind: TokenKind::Consonant, output: "ঢ\u{09BC}", dependent: "" },
     TokenDef { input: "Ch", kind: TokenKind::Consonant, output: "ছ", dependent: "" },
     TokenDef { input: "Gh", kind: TokenKind::Consonant, output: "ঘ", dependent: "" },
     TokenDef { input: "Jh", kind: TokenKind::Consonant, output: "ঝ", dependent: "" },
@@ -94,9 +94,9 @@ const TOKENS: &[TokenDef] = &[
     TokenDef { input: "v", kind: TokenKind::Consonant, output: "ভ", dependent: "" },
     TokenDef { input: "m", kind: TokenKind::Consonant, output: "ম", dependent: "" },
     TokenDef { input: "y", kind: TokenKind::Consonant, output: "য", dependent: "" },
-    TokenDef { input: "Y", kind: TokenKind::Consonant, output: "য়", dependent: "" },
+    TokenDef { input: "Y", kind: TokenKind::Consonant, output: "য\u{09BC}", dependent: "" },
     TokenDef { input: "r", kind: TokenKind::Consonant, output: "র", dependent: "" },
-    TokenDef { input: "R", kind: TokenKind::Consonant, output: "ড়", dependent: "" },
+    TokenDef { input: "R", kind: TokenKind::Consonant, output: "ড\u{09BC}", dependent: "" },
     TokenDef { input: "l", kind: TokenKind::Consonant, output: "ল", dependent: "" },
     TokenDef { input: "s", kind: TokenKind::Consonant, output: "স", dependent: "" },
     TokenDef { input: "h", kind: TokenKind::Consonant, output: "হ", dependent: "" },
@@ -526,7 +526,7 @@ mod tests {
     fn matches_normative_exact_case_tokens() {
         let values = [
             ("chh", "ছ"), ("ksh", "ক্ষ"), ("kkh", "ক্ষ"), ("jny", "জ্ঞ"),
-            ("Th", "ঠ"), ("Dh", "ঢ"), ("Rh", "ঢ়"), ("Ch", "ছ"), ("Gh", "ঘ"),
+            ("Th", "ঠ"), ("Dh", "ঢ"), ("Rh", "ঢ\u{09BC}"), ("Ch", "ছ"), ("Gh", "ঘ"),
             ("Jh", "ঝ"), ("Kh", "খ"), ("Ph", "ফ"), ("Bh", "ভ"), ("aa", "আ"),
             ("ii", "ঈ"), ("ee", "ঈ"), ("uu", "ঊ"), ("oo", "ঊ"), ("rri", "ঋ"),
             ("oi", "ঐ"), ("ai", "ঐ"), ("ou", "ঔ"), ("au", "ঔ"), ("kh", "খ"),
@@ -537,7 +537,7 @@ mod tests {
             ("w", "ও"), ("W", "ও"), ("x", "ক্ষ"), ("k", "ক"), ("q", "ক"), ("g", "গ"),
             ("c", "চ"), ("j", "জ"), ("z", "জ"), ("T", "ট"), ("D", "ড"), ("N", "ণ"),
             ("t", "ত"), ("d", "দ"), ("n", "ন"), ("p", "প"), ("f", "ফ"), ("b", "ব"),
-            ("v", "ভ"), ("m", "ম"), ("y", "য"), ("Y", "য়"), ("r", "র"), ("R", "ড়"),
+            ("v", "ভ"), ("m", "ম"), ("y", "য"), ("Y", "য\u{09BC}"), ("r", "র"), ("R", "ড\u{09BC}"),
             ("l", "ল"), ("s", "স"), ("h", "হ"), ("M", "ং"), ("H", "ঃ"), ("^", "ঁ"),
             ("A", "আ"), ("B", "ব"), ("C", "চ"), ("E", "এ"), ("F", "ফ"), ("G", "গ"),
             ("I", "ই"), ("J", "জ"), ("K", "ক"), ("L", "ল"), ("P", "প"), ("Q", "ক"),
@@ -581,7 +581,7 @@ mod tests {
             ("k:halant-zwnj:", "ক্\u{200C}"), ("k:halant-zwj:", "ক্\u{200D}"),
             ("k:halant::zwnj:", "ক্\u{200C}"), ("k:boundary:a", "কআ"),
             (":zwnj:", ":zwnj:"), (":zwj:", ":zwj:"), (":halant:", ":halant:"),
-            (":nukta:", ":nukta:"), ("D:nukta:", "ড়"), ("0123456789", "০১২৩৪৫৬৭৮৯"),
+            (":nukta:", ":nukta:"), ("D:nukta:", "ড\u{09BC}"), ("0123456789", "০১২৩৪৫৬৭৮৯"),
             (r"\0", "0"), (r"\:", ":"), (r"\\", r"\"),
         ];
         for (input, expected) in values {
