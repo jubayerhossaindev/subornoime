@@ -13,7 +13,7 @@ use std::{
 };
 
 use windows::core::{
-    implement, ComObjectInterface, Error, GUID, HRESULT, Interface, BOOL, Ref, Result, IUnknown,
+    implement, Error, GUID, HRESULT, Interface, BOOL, Ref, Result, IUnknown,
 };
 use windows::Win32::{
     Foundation::{E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
@@ -40,6 +40,8 @@ use windows::Win32::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
     },
 };
+
+use windows_core::IUnknownImpl;
 
 use crate::phonetic;
 
@@ -182,7 +184,7 @@ fn set_composition_text(
             fInterimChar: BOOL(0),
         },
     };
-    let result = unsafe { context.SetSelection(edit_cookie, &[selection]) };
+    let result = unsafe { context.SetSelection(edit_cookie, std::slice::from_ref(&selection)) };
     unsafe {
         ManuallyDrop::drop(&mut selection.range);
     }
@@ -568,7 +570,7 @@ impl windows::Win32::System::Com::IClassFactory_Impl for SubornoClassFactory_Imp
         if lock.0 != 0 {
             SERVER_LOCKS.fetch_add(1, Ordering::AcqRel);
         } else {
-            let _ = SERVER_LOCKS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_sub(1));
+            let _ = SERVER_LOCKS.try_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_sub(1));
         }
         Ok(())
     }
