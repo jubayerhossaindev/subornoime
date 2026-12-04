@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-x64-tsf:
@@ -21,24 +21,25 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt, clippy
 
-      - name: Format Rust source
-        run: cargo fmt --all
-
-      - name: Export rustfmt changes for repository sync
-        if: always()
+      - name: Format and commit Rust source
         shell: pwsh
         run: |
-          git diff --binary -- src > rustfmt.patch
-          if (-not (Test-Path rustfmt.patch)) { throw "rustfmt.patch was not created." }
+          cargo fmt --all
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
 
-      - name: Upload rustfmt patch
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rustfmt-source-patch
-          path: rustfmt.patch
-          if-no-files-found: error
-          retention-days: 7
+          git diff --quiet -- src
+          if ($LASTEXITCODE -ne 0) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- src
+            git commit -m "style(rust): apply rustfmt"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to commit rustfmt changes." }
+            git push origin "HEAD:$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to push rustfmt changes." }
+          }
+
+      - name: Verify committed Rust formatting
+        run: cargo fmt --all -- --check
 
       - name: Unit tests
         run: cargo test --target x86_64-pc-windows-msvc
