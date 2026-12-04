@@ -18,14 +18,10 @@ unsafe extern "system" {
 type NativeTsfSelfTest = unsafe extern "system" fn() -> i32;
 
 fn run_native_dll_self_test() -> Result<(), String> {
-    let executable = env::current_exe()
-        .map_err(|error| format!("Cannot locate Suborno.exe: {error}"))?;
+    let executable =
+        env::current_exe().map_err(|error| format!("Cannot locate Suborno.exe: {error}"))?;
     let dll_path = executable.with_file_name("SubornoTsf.dll");
-    let dll_name: Vec<u16> = dll_path
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
+    let dll_name: Vec<u16> = dll_path.as_os_str().encode_wide().chain(Some(0)).collect();
 
     let module = unsafe { LoadLibraryW(dll_name.as_ptr()) };
     if module.is_null() {
