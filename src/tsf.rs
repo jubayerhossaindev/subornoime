@@ -26,6 +26,11 @@ use windows::Win32::{
         VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
         VK_SPACE, VK_TAB, VK_UP,
     },
+    UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, SetFocus,
+        SetForegroundWindow, ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        SW_SHOW,
+    },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
         GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITextStoreACP,
@@ -125,6 +130,7 @@ fn trace_tsf_key_event(method: &str, key: u32, detail: &str) {
 
 #[derive(Default)]
 struct TestTextStoreState {
+    window: HWND,
     text: Vec<u16>,
     selection_start: i32,
     selection_end: i32,
@@ -588,19 +594,39 @@ impl ITextStoreACP_Impl for TestTextStore_Impl {
         if prc.is_null() || pfclipped.is_null() {
             return Err(E_POINTER.into());
         }
+        let window = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .window;
+        let mut rect = RECT::default();
         unsafe {
-            *prc = RECT::default();
-            *pfclipped = BOOL(1);
+            GetClientRect(window, &mut rect)?;
+            *prc = rect;
+            *pfclipped = BOOL(0);
         }
         Ok(())
     }
 
     fn GetScreenExt(&self, _vcview: u32) -> Result<RECT> {
-        Ok(RECT::default())
+        let window = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .window;
+        let mut rect = RECT::default();
+        unsafe {
+            GetWindowRect(window, &mut rect)?;
+        }
+        Ok(rect)
     }
 
     fn GetWnd(&self, _vcview: u32) -> Result<HWND> {
-        Ok(HWND::default())
+        Ok(self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .window)
     }
 }
 
@@ -1484,7 +1510,18 @@ pub fn verify_registered_service() -> Result<()> {
             // document context is created with the host's TfClientId.
             eprintln!("TSF_SELF_TEST: creating a temporary TSF document context");
             let document_manager = unsafe { thread_manager.CreateDocumentMgr()? };
-            let test_store_state = Rc::new(RefCell::new(TestTextStoreState::default()));
+            // The TSF text store must belong to an application window.
+            // A null HWND can leave a test document manager outside the
+            // foreground key-routing path even if SetFocus itself succeeds.
+            let test_window = TestWindow::create()?;
+            eprintln!(
+                "TSF_SELF_TEST: created test HWND=0x{:X}",
+                test_window.hwnd().0 as usize
+            );
+            let test_store_state = Rc::new(RefCell::new(TestTextStoreState {
+                window: test_window.hwnd(),
+                ..TestTextStoreState::default()
+            }));
             let test_store: ITextStoreACP = TestTextStore {
                 state: test_store_state.clone(),
             }
@@ -1815,6 +1852,49 @@ fn unregister_server() -> Result<()> {
     let registry_result = unregister_com_class();
     profile_result?;
     registry_result
+}
+
+struct TestWindow(HWND);
+
+impl TestWindow {
+    fn create() -> Result<Self> {
+        let class_name = wide_null("STATIC");
+        let window_name = wide_null("Suborno TSF self-test");
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                PCWSTR(class_name.as_ptr()),
+                PCWSTR(window_name.as_ptr()),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                20,
+                20,
+                360,
+                180,
+                None,
+                None,
+                None,
+                None,
+            )?
+        };
+        unsafe {
+            ShowWindow(window, SW_SHOW);
+            let _ = SetForegroundWindow(window);
+            let _ = SetFocus(window);
+        }
+        Ok(Self(window))
+    }
+
+    fn hwnd(&self) -> HWND {
+        self.0
+    }
+}
+
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
 }
 
 fn with_com_apartment<T>(callback: impl FnOnce() -> Result<T>) -> Result<T> {
