@@ -1123,8 +1123,9 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
 
                 if is_text_key(key) {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        let repeated_text: String =
-                            std::iter::repeat(character).take(key_repeat_count(lparam.0)).collect();
+                        let repeated_text: String = std::iter::repeat(character)
+                            .take(key_repeat_count(lparam.0))
+                            .collect();
                         if context_state.input_session.append_text(&repeated_text)
                             != InputStatus::Updated
                         {
@@ -1853,16 +1854,34 @@ mod key_character_tests {
 
     #[test]
     fn letters_follow_shift_caps_lock_xor() {
-        assert_eq!(ascii_with_modifiers(b'T' as u32, false, false, false), Some('t'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, true, false, false), Some('T'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, false, true, false), Some('T'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, true, true, false), Some('t'));
+        assert_eq!(
+            ascii_with_modifiers(b'T' as u32, false, false, false),
+            Some('t')
+        );
+        assert_eq!(
+            ascii_with_modifiers(b'T' as u32, true, false, false),
+            Some('T')
+        );
+        assert_eq!(
+            ascii_with_modifiers(b'T' as u32, false, true, false),
+            Some('T')
+        );
+        assert_eq!(
+            ascii_with_modifiers(b'T' as u32, true, true, false),
+            Some('t')
+        );
     }
 
     #[test]
     fn number_row_and_punctuation_follow_shift_state() {
-        assert_eq!(ascii_with_modifiers(b'1' as u32, false, false, false), Some('1'));
-        assert_eq!(ascii_with_modifiers(b'1' as u32, true, false, false), Some('!'));
+        assert_eq!(
+            ascii_with_modifiers(b'1' as u32, false, false, false),
+            Some('1')
+        );
+        assert_eq!(
+            ascii_with_modifiers(b'1' as u32, true, false, false),
+            Some('!')
+        );
         assert_eq!(ascii_with_modifiers(0xBA, false, false, false), Some(';'));
         assert_eq!(ascii_with_modifiers(0xBA, true, false, false), Some(':'));
         assert_eq!(ascii_with_modifiers(0xDC, true, false, false), Some('|'));
