@@ -3,13 +3,15 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    fs::{self, OpenOptions},
+    io::Write,
     ffi::c_void,
     mem::ManuallyDrop,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     ptr::{null, null_mut},
     rc::Rc,
-    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use windows::Win32::{
@@ -54,9 +56,76 @@ pub const GUID_SUBORNO_BENGALI_PROFILE: GUID =
 const GUID_PRESERVED_KEY_TOGGLE: GUID = GUID::from_u128(0x2b77aaf0_7686_4c5e_93a8_4e12b4e4f100);
 
 static LIVE_COM_OBJECTS: AtomicUsize = AtomicUsize::new(0);
-static TRACE_TSF_KEY_EVENTS: AtomicBool = AtomicBool::new(false);
-static TSF_KEY_TEST_CALLBACKS: AtomicUsize = AtomicUsize::new(0);
 static SERVER_LOCKS: AtomicUsize = AtomicUsize::new(0);
+
+fn tsf_self_test_trace_paths() -> (PathBuf, PathBuf) {
+    let root = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let directory = root.join("Suborno").join("Logs");
+    (
+        directory.join("tsf-self-test.enabled"),
+        directory.join("tsf-self-test.log"),
+    )
+}
+
+struct TsfSelfTestTrace {
+    enabled_marker: PathBuf,
+    log_file: PathBuf,
+}
+
+impl TsfSelfTestTrace {
+    fn begin() -> Result<Self> {
+        let (enabled_marker, log_file) = tsf_self_test_trace_paths();
+        let directory = log_file.parent().ok_or_else(|| Error::from(E_FAIL))?;
+        fs::create_dir_all(directory).map_err(|error| {
+            eprintln!("TSF_SELF_TEST: cannot create diagnostic directory: {error}");
+            Error::from(E_FAIL)
+        })?;
+        fs::write(&log_file, b"").map_err(|error| {
+            eprintln!("TSF_SELF_TEST: cannot reset diagnostic log: {error}");
+            Error::from(E_FAIL)
+        })?;
+        fs::write(
+            &enabled_marker,
+            format!("pid={}\\n", std::process::id()),
+        )
+        .map_err(|error| {
+            eprintln!("TSF_SELF_TEST: cannot enable cross-process tracing: {error}");
+            Error::from(E_FAIL)
+        })?;
+        Ok(Self {
+            enabled_marker,
+            log_file,
+        })
+    }
+
+    fn read(&self) -> String {
+        fs::read_to_string(&self.log_file)
+            .unwrap_or_else(|error| format!("Unable to read TSF trace log: {error}"))
+    }
+}
+
+impl Drop for TsfSelfTestTrace {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.enabled_marker);
+    }
+}
+
+fn trace_tsf_key_event(method: &str, key: u32, detail: &str) {
+    let (enabled_marker, log_file) = tsf_self_test_trace_paths();
+    if !enabled_marker.exists() {
+        return;
+    }
+    let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_file) else {
+        return;
+    };
+    let _ = writeln!(
+        file,
+        "pid={} {method} key=0x{key:02X} {detail}",
+        std::process::id()
+    );
+}
 
 #[derive(Default)]
 struct TestTextStoreState {
@@ -1049,39 +1118,36 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             let key = wparam.0 as u32;
-            if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
-                TSF_KEY_TEST_CALLBACKS.fetch_add(1, Ordering::AcqRel);
-            }
+            trace_tsf_key_event("OnTestKeyDown", key, "entered");
+
             let modifier_key = is_modifier_key(key);
             let modifier_chord = modifier_chord_is_down();
             if modifier_key || modifier_chord {
-                if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
-                    eprintln!(
-                        "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} rejected modifier_key={modifier_key} modifier_chord={modifier_chord}"
-                    );
-                }
+                trace_tsf_key_event(
+                    "OnTestKeyDown",
+                    key,
+                    &format!(
+                        "rejected modifier_key={modifier_key} modifier_chord={modifier_chord}"
+                    ),
+                );
                 return Ok(BOOL(0));
             }
             let state = self.state.try_borrow().map_err(|_| Error::from(E_FAIL))?;
             if !state.enabled {
-                if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
-                    eprintln!(
-                        "TSF_KEY_TRACE: OnTestKeyDown rejected because input mode is disabled"
-                    );
-                }
+                trace_tsf_key_event("OnTestKeyDown", key, "rejected input_mode_disabled=true");
                 return Ok(BOOL(0));
             }
             let composing = state
                 .contexts
                 .get(&context_id(context))
                 .is_some_and(|context| !context.input_session.raw_input().is_empty());
-            let accepted = is_text_key(key) || composing;
-            if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
-                eprintln!(
-                    "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} text={} composing={composing} accepted={accepted}",
-                    is_text_key(key)
-                );
-            }
+            let text_key = is_text_key(key);
+            let accepted = text_key || composing;
+            trace_tsf_key_event(
+                "OnTestKeyDown",
+                key,
+                &format!("text_key={text_key} composing={composing} accepted={accepted}"),
+            );
             Ok(BOOL(i32::from(accepted)))
         })
     }
@@ -1104,7 +1170,9 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             let key = wparam.0 as u32;
+            trace_tsf_key_event("OnKeyDown", key, "entered");
             if is_modifier_key(key) || modifier_chord_is_down() {
+                trace_tsf_key_event("OnKeyDown", key, "rejected modifier_chord=true");
                 return Ok(BOOL(0));
             }
             let id = context_id(context);
@@ -1115,6 +1183,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                     .try_borrow_mut()
                     .map_err(|_| Error::from(E_FAIL))?;
                 if !state.enabled {
+                    trace_tsf_key_event("OnKeyDown", key, "rejected input_mode_disabled=true");
                     return Ok(BOOL(0));
                 }
 
@@ -1455,8 +1524,14 @@ pub fn verify_registered_service() -> Result<()> {
                 }
                 Err(error) => eprintln!("TSF_SELF_TEST: GetForeground returned {error}"),
             }
-            TSF_KEY_TEST_CALLBACKS.store(0, Ordering::Release);
-            TRACE_TSF_KEY_EVENTS.store(true, Ordering::Release);
+            // The TIP may run in a different process from this test host.
+            // A user-scoped marker and append-only trace file make callback
+            // diagnostics visible across the COM server process boundary.
+            let trace = TsfSelfTestTrace::begin()?;
+            eprintln!(
+                "TSF_SELF_TEST: cross-process key trace enabled at {}",
+                trace.log_file.display()
+            );
             // WM_KEYDOWN carries virtual-key identifiers (VK_A = 0x41),
             // not lowercase ASCII character codes (0x61).
             for key in b"AMI " {
@@ -1464,11 +1539,7 @@ pub fn verify_registered_service() -> Result<()> {
                 let lparam = windows::Win32::Foundation::LPARAM(1);
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
                 if should_eat.0 == 0 {
-                    TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
-                    eprintln!(
-                        "TSF_SELF_TEST: key callbacks observed before failure: {}",
-                        TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
-                    );
+                    eprintln!("TSF_SELF_TEST: callback trace before rejection:\n{}", trace.read());
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}",
                         key
@@ -1477,11 +1548,7 @@ pub fn verify_registered_service() -> Result<()> {
                 }
                 let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
                 if was_eaten.0 == 0 {
-                    TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
-                    eprintln!(
-                        "TSF_SELF_TEST: key callbacks observed before failure: {}",
-                        TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
-                    );
+                    eprintln!("TSF_SELF_TEST: callback trace before KeyDown rejection:\n{}", trace.read());
                     eprintln!(
                         "TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}",
                         key
@@ -1489,10 +1556,9 @@ pub fn verify_registered_service() -> Result<()> {
                     return Err(E_FAIL.into());
                 }
             }
-            TRACE_TSF_KEY_EVENTS.store(false, Ordering::Release);
+            eprintln!("TSF_SELF_TEST: cross-process key callback trace:\n{}", trace.read());
             eprintln!(
-                "TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr; callbacks={}",
-                TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
+                "TSF_SELF_TEST: PASS — TSF accepted a-m-i-Space through ITfKeystrokeMgr"
             );
 
             let committed_text = String::from_utf16_lossy(&test_store_state.borrow().text);
