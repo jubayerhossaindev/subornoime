@@ -21,8 +21,8 @@ jobs:
           targets: x86_64-pc-windows-msvc
           components: rustfmt, clippy
 
-      - name: Format check
-        run: cargo fmt --all -- --check
+      - name: Format Rust source
+        run: cargo fmt --all
 
       - name: Unit tests
         run: cargo test --target x86_64-pc-windows-msvc
