@@ -372,25 +372,34 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
             let thread_manager = thread_manager
                 .as_ref()
                 .ok_or_else(|| Error::from(E_POINTER))?;
+            eprintln!("TSF_ACTIVATE: acquiring ITfKeystrokeMgr for client {client_id}");
             let manager: ITfKeystrokeMgr = thread_manager.cast()?;
             let key_sink: ITfKeyEventSink = self.as_interface::<ITfKeyEventSink>().to_owned();
+            eprintln!("TSF_ACTIVATE: advising ITfKeyEventSink");
             unsafe {
-                manager.AdviseKeyEventSink(client_id, &key_sink, true)?;
+                if let Err(error) = manager.AdviseKeyEventSink(client_id, &key_sink, true) {
+                    eprintln!("TSF_ACTIVATE: AdviseKeyEventSink failed: {error}");
+                    return Err(error);
+                }
+
                 let preserved_key = TF_PRESERVEDKEY {
                     uVKey: b'B' as u32,
                     uModifiers: TF_MOD_CONTROL | TF_MOD_ALT,
                 };
                 let description = wide_null("Toggle Suborno Bengali input");
+                eprintln!("TSF_ACTIVATE: preserving Ctrl+Alt+B");
                 if let Err(error) = manager.PreserveKey(
                     client_id,
                     &GUID_PRESERVED_KEY_TOGGLE,
                     &preserved_key,
                     &description[..description.len().saturating_sub(1)],
                 ) {
+                    eprintln!("TSF_ACTIVATE: PreserveKey failed: {error}");
                     let _ = manager.UnadviseKeyEventSink(client_id);
                     return Err(error);
                 }
             }
+            eprintln!("TSF_ACTIVATE: key sink advised and preserved key registered");
             self.client_id.set(client_id);
             *self.keystroke_manager.try_borrow_mut().map_err(|_| Error::from(E_FAIL))? = Some(manager);
             Ok(())
