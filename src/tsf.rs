@@ -1106,7 +1106,12 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
 }
 
 impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
-    fn OnSetFocus(&self, _foreground: BOOL) -> Result<()> {
+    fn OnSetFocus(&self, foreground: BOOL) -> Result<()> {
+        trace_tsf_key_event(
+            "OnSetFocus",
+            0,
+            &format!("foreground={}", foreground.0 != 0),
+        );
         Ok(())
     }
 
@@ -1521,6 +1526,18 @@ pub fn verify_registered_service() -> Result<()> {
                 return Err(error);
             }
             eprintln!("TSF_SELF_TEST: test document manager is pushed and focused");
+            let focused_document_manager = unsafe { thread_manager.GetFocus()? };
+            let focused_identity: IUnknown = focused_document_manager.cast()?;
+            let pushed_identity: IUnknown = document_manager.cast()?;
+            let focus_matches = focused_identity.as_raw() == pushed_identity.as_raw();
+            eprintln!(
+                "TSF_SELF_TEST: GetFocus identity=0x{:X}; pushed identity=0x{:X}; matches={focus_matches}",
+                focused_identity.as_raw() as usize,
+                pushed_identity.as_raw() as usize
+            );
+            if !focus_matches {
+                return Err(E_FAIL.into());
+            }
 
             let keystroke_manager: ITfKeystrokeMgr = thread_manager.cast()?;
             let keystroke_manager_identity: IUnknown = keystroke_manager.cast()?;
