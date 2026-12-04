@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: rust-tsf-ime-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows-x64-tsf:
     runs-on: windows-latest
