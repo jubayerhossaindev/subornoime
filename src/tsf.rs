@@ -625,31 +625,63 @@ pub fn verify_registered_service() -> Result<()> {
         let thread_manager: windows::Win32::UI::TextServices::ITfThreadMgr = unsafe {
             CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)?
         };
-
         eprintln!("TSF_SELF_TEST: activating host TSF thread manager");
         let _host_client_id = unsafe { thread_manager.Activate()? };
 
-        // Do not call ITfTextInputProcessor::Activate directly. The client ID
-        // passed to a text service is allocated by TSF for that service; the
-        // host application's ITfThreadMgr::Activate result is not a service ID.
-        // Activate the registered profile through TSF so the framework performs
-        // COM activation and calls the service with its own valid client ID.
-        let previous_language = unsafe { profiles.GetCurrentLanguage()? };
-        eprintln!("TSF_SELF_TEST: current input language is 0x{previous_language:04X}");
-        let changed_language = previous_language != LANGUAGE_ID_BENGALI_BANGLADESH;
+        // Use a temporary profile for the current Windows input language. CI
+        // images do not necessarily include a Bengali keyboard layout, and
+        // changing the machine language would make this test environment-
+        // dependent. TSF still activates the same registered COM text service
+        // and supplies the service-owned TfClientId through this profile path.
+        let current_language = unsafe { profiles.GetCurrentLanguage()? };
+        let test_profile = GUID::from_u128(0x8f71_3a9d_1b42_4b50_9a13_70c2_45a8_e6f1);
+        let description = wide_slice("Suborno TSF activation verification");
+        let icon_path = [0u16];
+
+        let mut previous_active_language = 0u16;
+        let mut previous_active_profile = GUID::from_u128(0);
+        let previous_profile_result = unsafe {
+            profiles.GetActiveLanguageProfile(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                &mut previous_active_language,
+                &mut previous_active_profile,
+            )
+        };
+        if let Err(error) = previous_profile_result {
+            eprintln!("TSF_SELF_TEST: could not read prior active profile: {error}");
+        }
+
+        eprintln!(
+            "TSF_SELF_TEST: adding temporary activation profile for language 0x{current_language:04X}"
+        );
+        unsafe {
+            profiles.AddLanguageProfile(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                current_language,
+                &test_profile,
+                &description,
+                &icon_path,
+                0,
+            )?;
+        }
 
         let activation_result: Result<()> = (|| -> Result<()> {
-            if changed_language {
-                eprintln!("TSF_SELF_TEST: switching test thread to Bengali language");
-                unsafe { profiles.ChangeCurrentLanguage(LANGUAGE_ID_BENGALI_BANGLADESH)? };
+            eprintln!("TSF_SELF_TEST: enabling temporary activation profile");
+            unsafe {
+                profiles.EnableLanguageProfile(
+                    &CLSID_SUBORNO_TEXT_SERVICE,
+                    current_language,
+                    &test_profile,
+                    true,
+                )?;
             }
 
-            eprintln!("TSF_SELF_TEST: activating Suborno through ITfInputProcessorProfiles");
+            eprintln!("TSF_SELF_TEST: activating Suborno through TSF profile manager");
             unsafe {
                 profiles.ActivateLanguageProfile(
                     &CLSID_SUBORNO_TEXT_SERVICE,
-                    LANGUAGE_ID_BENGALI_BANGLADESH,
-                    &GUID_SUBORNO_BENGALI_PROFILE,
+                    current_language,
+                    &test_profile,
                 )?;
             }
 
@@ -662,22 +694,45 @@ pub fn verify_registered_service() -> Result<()> {
                     &mut active_profile,
                 )?;
             }
-            if active_language != LANGUAGE_ID_BENGALI_BANGLADESH
-                || active_profile != GUID_SUBORNO_BENGALI_PROFILE
-            {
+            if active_language != current_language || active_profile != test_profile {
                 eprintln!(
                     "TSF_SELF_TEST: FAIL — active profile mismatch (lang=0x{active_language:04X}, profile={active_profile:?})"
                 );
                 return Err(E_FAIL.into());
             }
 
-            eprintln!("TSF_SELF_TEST: PASS — TSF reports the Suborno Bengali profile as active");
+            eprintln!("TSF_SELF_TEST: PASS — TSF reports the temporary profile as active");
             Ok(())
         })();
 
-        let restore_result = if changed_language {
-            eprintln!("TSF_SELF_TEST: restoring original input language");
-            unsafe { profiles.ChangeCurrentLanguage(previous_language) }
+        eprintln!("TSF_SELF_TEST: removing temporary activation profile");
+        let _ = unsafe {
+            profiles.EnableLanguageProfile(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                current_language,
+                &test_profile,
+                false,
+            )
+        };
+        let remove_result = unsafe {
+            profiles.RemoveLanguageProfile(
+                &CLSID_SUBORNO_TEXT_SERVICE,
+                current_language,
+                &test_profile,
+            )
+        };
+
+        let restore_result = if previous_active_profile != GUID::from_u128(0)
+            && previous_active_language == current_language
+        {
+            eprintln!("TSF_SELF_TEST: restoring previously active Suborno profile");
+            unsafe {
+                profiles.ActivateLanguageProfile(
+                    &CLSID_SUBORNO_TEXT_SERVICE,
+                    previous_active_language,
+                    &previous_active_profile,
+                )
+            }
         } else {
             Ok(())
         };
@@ -686,6 +741,7 @@ pub fn verify_registered_service() -> Result<()> {
         let deactivate_result = unsafe { thread_manager.Deactivate() };
 
         activation_result?;
+        remove_result?;
         restore_result?;
         deactivate_result?;
 
