@@ -29,7 +29,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "..\\..\\target\\x86_64-pc-windows-msvc\\release\\Suborno.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\\..\\target\\x86_64-pc-windows-msvc\\release\\SubornoTsf.dll"; DestDir: "{app}"; Flags: ignoreversion regserver 64bit uninsrestartdelete
+Source: "..\\..\\target\\x86_64-pc-windows-msvc\\release\\SubornoTsf.dll"; DestDir: "{app}"; Flags: ignoreversion 64bit uninsrestartdelete
 Source: "..\\..\\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -38,7 +38,11 @@ Name: "{group}\\Uninstall Suborno"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\\Suborno"; Filename: "{app}\\Suborno.exe"; WorkingDir: "{app}"
 
 [Run]
+Filename: "{sys}\\regsvr32.exe"; Parameters: "/s ""{app}\\SubornoTsf.dll"""; StatusMsg: "Registering Suborno Windows Text Service..."; Flags: runhidden waituntilterminated
 Filename: "{app}\\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\\regsvr32.exe"; Parameters: "/s /u ""{app}\\SubornoTsf.dll"""; StatusMsg: "Unregistering Suborno Windows Text Service..."; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
