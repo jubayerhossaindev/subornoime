@@ -1556,6 +1556,18 @@ pub fn verify_registered_service() -> Result<()> {
     })
 }
 
+/// Runs the complete native TSF integration self-test inside this DLL.
+///
+/// The EXE must call this exported entry point rather than its statically
+/// linked copy of the Rust library. COM loads this DLL as a separate module,
+/// so process-local atomics in the EXE and DLL are distinct instances.
+#[unsafe(no_mangle)]
+pub extern "system" fn SubornoRunSelfTest() -> HRESULT {
+    catch_com(verify_registered_service)
+        .map(|_| S_OK)
+        .unwrap_or_else(|error| error.code())
+}
+
 /// Returns the class factory for the registered Suborno TSF COM class.
 ///
 /// # Safety
