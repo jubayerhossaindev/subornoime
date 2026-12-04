@@ -70,7 +70,7 @@ jobs:
           $install = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
 
-          $classKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}\\InprocServer32"
+          $classKey = "Registry::HKEY_CLASSES_ROOT\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}\\InprocServer32"
           if (-not (Test-Path $classKey)) {
             $dllPath = Join-Path $env:ProgramFiles "Suborno\\SubornoTsf.dll"
             $regsvr = Join-Path $env:WINDIR "System32\\regsvr32.exe"
@@ -96,7 +96,7 @@ jobs:
           $remove = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "Uninstaller failed: $($remove.ExitCode)" }
           if (Test-Path $directory) { throw "Suborno install directory remains." }
-          $classKey = "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}"
+          $classKey = "Registry::HKEY_CLASSES_ROOT\\CLSID\\{E1CC38E7-F986-4371-BA1D-A527CA600677}"
           if (Test-Path $classKey) { throw "Suborno COM CLSID still registered." }
 
       - name: Upload native TSF release
