@@ -42,7 +42,7 @@ Filename: "{sys}\\regsvr32.exe"; Parameters: "/s ""{app}\\SubornoTsf.dll"""; Sta
 Filename: "{app}\\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\\regsvr32.exe"; Parameters: "/s /u ""{app}\\SubornoTsf.dll"""; StatusMsg: "Unregistering Suborno Windows Text Service..."; Flags: runhidden waituntilterminated RunOnceId: "UnregisterSubornoTsf"
+Filename: "{sys}\\regsvr32.exe"; Parameters: "/s /u ""{app}\\SubornoTsf.dll"""; StatusMsg: "Unregistering Suborno Windows Text Service..."; RunOnceId: "UnregisterSubornoTsf"; Flags: runhidden waituntilterminated
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
