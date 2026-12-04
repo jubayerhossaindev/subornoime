@@ -13,10 +13,10 @@ use std::{
 };
 
 use windows::Win32::{
-    Foundation::{E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
+    Foundation::{E_FAIL, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, POINT, RECT, S_FALSE, S_OK},
     System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-        CoUninitialize, IClassFactory,
+        CoUninitialize, IClassFactory, IDataObject, FORMATETC,
     },
     UI::Input::KeyboardAndMouse::{
         GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
@@ -27,6 +27,9 @@ use windows::Win32::{
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
         GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITfCategoryMgr,
+        ITextStoreACP, ITextStoreACP_Impl, ITextStoreACPSink, TS_STATUS, TS_SELECTION_ACP,
+        TS_RUNINFO, TS_TEXTCHANGE, TS_RT_PLAIN, TS_SS_NOHIDDENTEXT, TS_LF_READ, TS_LF_READWRITE,
+        TF_E_NOLOCK, TF_E_INVALIDPOS, TF_E_LOCKED,
         ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
         ITfContextComposition, ITfEditSession, ITfEditSession_Impl, ITfInputProcessorProfiles,
         ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
@@ -36,7 +39,7 @@ use windows::Win32::{
         TF_SELECTIONSTYLE,
     },
 };
-use windows::core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, Ref, Result, implement};
+use windows::core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement};
 
 use windows_core::IUnknownImpl;
 
@@ -53,6 +56,397 @@ static LIVE_COM_OBJECTS: AtomicUsize = AtomicUsize::new(0);
 static TRACE_TSF_KEY_EVENTS: AtomicBool = AtomicBool::new(false);
 static TSF_KEY_TEST_CALLBACKS: AtomicUsize = AtomicUsize::new(0);
 static SERVER_LOCKS: AtomicUsize = AtomicUsize::new(0);
+
+
+#[derive(Default)]
+struct TestTextStoreState {
+    text: Vec<u16>,
+    selection_start: i32,
+    selection_end: i32,
+    lock_flags: u32,
+    sink: Option<ITextStoreACPSink>,
+}
+
+#[implement(ITextStoreACP)]
+struct TestTextStore {
+    state: Rc<RefCell<TestTextStoreState>>,
+}
+
+impl TestTextStore {
+    fn has_read_lock(&self) -> Result<()> {
+        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        if state.lock_flags & TS_LF_READ.0 == 0 {
+            return Err(TF_E_NOLOCK.into());
+        }
+        Ok(())
+    }
+
+    fn has_write_lock(&self) -> Result<()> {
+        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        if state.lock_flags & TS_LF_READWRITE.0 != TS_LF_READWRITE.0 {
+            return Err(TF_E_NOLOCK.into());
+        }
+        Ok(())
+    }
+
+    fn replace_text(&self, start: i32, end: i32, replacement: &[u16]) -> Result<TS_TEXTCHANGE> {
+        self.has_write_lock()?;
+        let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let length = state.text.len() as i32;
+        if start < 0 || end < start || end > length {
+            return Err(TF_E_INVALIDPOS.into());
+        }
+
+        state.text.splice(start as usize..end as usize, replacement.iter().copied());
+        let new_end = start + replacement.len() as i32;
+        state.selection_start = new_end;
+        state.selection_end = new_end;
+        Ok(TS_TEXTCHANGE {
+            acpStart: start,
+            acpOldEnd: end,
+            acpNewEnd: new_end,
+        })
+    }
+}
+
+impl ITextStoreACP_Impl for TestTextStore_Impl {
+    fn AdviseSink(&self, riid: *const GUID, punk: Ref<'_, IUnknown>, _dwmask: u32) -> Result<()> {
+        if riid.is_null() {
+            return Err(E_POINTER.into());
+        }
+        if unsafe { *riid } != ITextStoreACPSink::IID {
+            return Err(E_NOINTERFACE.into());
+        }
+        let unknown = punk.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
+        let sink: ITextStoreACPSink = unknown.cast()?;
+        self.state
+            .try_borrow_mut()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .sink = Some(sink);
+        Ok(())
+    }
+
+    fn UnadviseSink(&self, _punk: Ref<'_, IUnknown>) -> Result<()> {
+        self.state
+            .try_borrow_mut()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .sink = None;
+        Ok(())
+    }
+
+    fn RequestLock(&self, dwlockflags: u32) -> Result<HRESULT> {
+        let sink = {
+            let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+            if state.lock_flags != 0 {
+                return Err(TF_E_LOCKED.into());
+            }
+            state.lock_flags = dwlockflags;
+            state.sink.clone().ok_or_else(|| Error::from(TF_E_NOLOCK))?
+        };
+
+        let granted = unsafe { sink.OnLockGranted(dwlockflags) };
+        self.state
+            .try_borrow_mut()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .lock_flags = 0;
+        granted?;
+        Ok(S_OK)
+    }
+
+    fn GetStatus(&self) -> Result<TS_STATUS> {
+        Ok(TS_STATUS {
+            dwDynamicFlags: 0,
+            dwStaticFlags: TS_SS_NOHIDDENTEXT,
+        })
+    }
+
+    fn QueryInsert(
+        &self,
+        acpteststart: i32,
+        acptestend: i32,
+        cch: u32,
+        pacpresultstart: *mut i32,
+        pacpresultend: *mut i32,
+    ) -> Result<()> {
+        if pacpresultstart.is_null() || pacpresultend.is_null() {
+            return Err(E_POINTER.into());
+        }
+        let length = self
+            .state
+            .try_borrow()
+            .map_err(|_| Error::from(TF_E_LOCKED))?
+            .text
+            .len() as i32;
+        if acpteststart < 0 || acptestend < acpteststart || acptestend > length {
+            return Err(TF_E_INVALIDPOS.into());
+        }
+        unsafe {
+            *pacpresultstart = acpteststart;
+            *pacpresultend = acpteststart.saturating_add(cch as i32);
+        }
+        Ok(())
+    }
+
+    fn GetSelection(
+        &self,
+        ulindex: u32,
+        ulcount: u32,
+        pselection: *mut TS_SELECTION_ACP,
+        pcfetched: *mut u32,
+    ) -> Result<()> {
+        self.has_read_lock()?;
+        if pselection.is_null() || pcfetched.is_null() {
+            return Err(E_POINTER.into());
+        }
+        if ulcount == 0 || (ulindex != u32::MAX && ulindex != 0) {
+            unsafe { *pcfetched = 0; }
+            return Ok(());
+        }
+        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        unsafe {
+            *pselection = TS_SELECTION_ACP {
+                acpStart: state.selection_start,
+                acpEnd: state.selection_end,
+                style: windows::Win32::UI::TextServices::TS_SELECTIONSTYLE {
+                    ase: TF_AE_END,
+                    fInterimChar: BOOL(0),
+                },
+            };
+            *pcfetched = 1;
+        }
+        Ok(())
+    }
+
+    fn SetSelection(&self, ulcount: u32, pselection: *const TS_SELECTION_ACP) -> Result<()> {
+        self.has_write_lock()?;
+        if ulcount != 1 || pselection.is_null() {
+            return Err(E_POINTER.into());
+        }
+        let selection = unsafe { *pselection };
+        let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let length = state.text.len() as i32;
+        if selection.acpStart < 0
+            || selection.acpEnd < selection.acpStart
+            || selection.acpEnd > length
+        {
+            return Err(TF_E_INVALIDPOS.into());
+        }
+        state.selection_start = selection.acpStart;
+        state.selection_end = selection.acpEnd;
+        Ok(())
+    }
+
+    fn GetText(
+        &self,
+        acpstart: i32,
+        acpend: i32,
+        pchplain: PWSTR,
+        cchplainreq: u32,
+        pcchplainret: *mut u32,
+        prgruninfo: *mut TS_RUNINFO,
+        cruninforeq: u32,
+        pcruninforet: *mut u32,
+        pacpnext: *mut i32,
+    ) -> Result<()> {
+        self.has_read_lock()?;
+        if pcchplainret.is_null() || pcruninforet.is_null() || pacpnext.is_null() {
+            return Err(E_POINTER.into());
+        }
+        if cchplainreq > 0 && pchplain.0.is_null() {
+            return Err(E_POINTER.into());
+        }
+        if cruninforeq > 0 && prgruninfo.is_null() {
+            return Err(E_POINTER.into());
+        }
+
+        let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+        let text_length = state.text.len() as i32;
+        let end = if acpend == -1 { text_length } else { acpend };
+        if acpstart < 0 || end < acpstart || end > text_length {
+            return Err(TF_E_INVALIDPOS.into());
+        }
+
+        let requested_count = (end - acpstart) as usize;
+        let copied_count = requested_count.min(cchplainreq as usize);
+        if copied_count > 0 {
+            let source = &state.text[acpstart as usize..acpstart as usize + copied_count];
+            let destination = unsafe {
+                std::slice::from_raw_parts_mut(pchplain.0, copied_count)
+            };
+            destination.copy_from_slice(source);
+        }
+
+        unsafe {
+            *pcchplainret = copied_count as u32;
+            *pacpnext = acpstart + copied_count as i32;
+            *pcruninforet = 0;
+            if copied_count > 0 && cruninforeq > 0 {
+                *prgruninfo = TS_RUNINFO {
+                    uCount: copied_count as u32,
+                    r#type: TS_RT_PLAIN,
+                };
+                *pcruninforet = 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn SetText(
+        &self,
+        _dwflags: u32,
+        acpstart: i32,
+        acpend: i32,
+        pchtext: &PCWSTR,
+        cch: u32,
+    ) -> Result<TS_TEXTCHANGE> {
+        if pchtext.0.is_null() && cch > 0 {
+            return Err(E_POINTER.into());
+        }
+        let text = if cch == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(pchtext.0, cch as usize) }
+        };
+        self.replace_text(acpstart, acpend, text)
+    }
+
+    fn GetFormattedText(&self, _acpstart: i32, _acpend: i32) -> Result<IDataObject> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn GetEmbedded(&self, _acppos: i32, _rguidservice: *const GUID, _riid: *const GUID) -> Result<IUnknown> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn QueryInsertEmbedded(&self, _pguidservice: *const GUID, _pformatetc: *const FORMATETC) -> Result<BOOL> {
+        Ok(BOOL(0))
+    }
+
+    fn InsertEmbedded(
+        &self,
+        _dwflags: u32,
+        _acpstart: i32,
+        _acpend: i32,
+        _pdataobject: Ref<'_, IDataObject>,
+    ) -> Result<TS_TEXTCHANGE> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn InsertTextAtSelection(
+        &self,
+        _dwflags: u32,
+        pchtext: &PCWSTR,
+        cch: u32,
+        pacpstart: *mut i32,
+        pacpend: *mut i32,
+        pchange: *mut TS_TEXTCHANGE,
+    ) -> Result<()> {
+        if pchtext.0.is_null() && cch > 0 {
+            return Err(E_POINTER.into());
+        }
+        let text = if cch == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(pchtext.0, cch as usize) }
+        };
+        let (start, end) = {
+            let state = self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?;
+            (state.selection_start, state.selection_end)
+        };
+        let change = self.replace_text(start, end, text)?;
+        unsafe {
+            if !pacpstart.is_null() { *pacpstart = change.acpStart; }
+            if !pacpend.is_null() { *pacpend = change.acpNewEnd; }
+            if !pchange.is_null() { *pchange = change; }
+        }
+        Ok(())
+    }
+
+    fn InsertEmbeddedAtSelection(
+        &self,
+        _dwflags: u32,
+        _pdataobject: Ref<'_, IDataObject>,
+        _pacpstart: *mut i32,
+        _pacpend: *mut i32,
+        _pchange: *mut TS_TEXTCHANGE,
+    ) -> Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+
+    fn RequestSupportedAttrs(&self, _dwflags: u32, _cfilterattrs: u32, _pafilterattrs: *const GUID) -> Result<()> {
+        Ok(())
+    }
+
+    fn RequestAttrsAtPosition(&self, _acppos: i32, _cfilterattrs: u32, _pafilterattrs: *const GUID, _dwflags: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn RequestAttrsTransitioningAtPosition(&self, _acppos: i32, _cfilterattrs: u32, _pafilterattrs: *const GUID, _dwflags: u32) -> Result<()> {
+        Ok(())
+    }
+
+    fn FindNextAttrTransition(
+        &self,
+        _acpstart: i32,
+        acphalt: i32,
+        _cfilterattrs: u32,
+        _pafilterattrs: *const GUID,
+        _dwflags: u32,
+        pacpnext: *mut i32,
+        pffound: *mut BOOL,
+        plfoundoffset: *mut i32,
+    ) -> Result<()> {
+        if pacpnext.is_null() || pffound.is_null() || plfoundoffset.is_null() {
+            return Err(E_POINTER.into());
+        }
+        unsafe {
+            *pacpnext = acphalt;
+            *pffound = BOOL(0);
+            *plfoundoffset = 0;
+        }
+        Ok(())
+    }
+
+    fn RetrieveRequestedAttrs(&self, _ulcount: u32, _paattrvals: *mut windows::Win32::UI::TextServices::TS_ATTRVAL, pcfetched: *mut u32) -> Result<()> {
+        if pcfetched.is_null() {
+            return Err(E_POINTER.into());
+        }
+        unsafe { *pcfetched = 0; }
+        Ok(())
+    }
+
+    fn GetEndACP(&self) -> Result<i32> {
+        self.has_read_lock()?;
+        Ok(self.state.try_borrow().map_err(|_| Error::from(TF_E_LOCKED))?.text.len() as i32)
+    }
+
+    fn GetActiveView(&self) -> Result<u32> {
+        Ok(1)
+    }
+
+    fn GetACPFromPoint(&self, _vcview: u32, _ptscreen: *const POINT, _dwflags: u32) -> Result<i32> {
+        Err(TF_E_INVALIDPOS.into())
+    }
+
+    fn GetTextExt(&self, _vcview: u32, _acpstart: i32, _acpend: i32, prc: *mut RECT, pfclipped: *mut BOOL) -> Result<()> {
+        if prc.is_null() || pfclipped.is_null() {
+            return Err(E_POINTER.into());
+        }
+        unsafe {
+            *prc = RECT::default();
+            *pfclipped = BOOL(1);
+        }
+        Ok(())
+    }
+
+    fn GetScreenExt(&self, _vcview: u32) -> Result<RECT> {
+        Ok(RECT::default())
+    }
+
+    fn GetWnd(&self, _vcview: u32) -> Result<HWND> {
+        Ok(HWND::default())
+    }
+}
 
 struct ModuleObject;
 
@@ -869,18 +1263,27 @@ pub fn verify_registered_service() -> Result<()> {
             // document context is created with the host's TfClientId.
             eprintln!("TSF_SELF_TEST: creating a temporary TSF document context");
             let document_manager = unsafe { thread_manager.CreateDocumentMgr()? };
+            let test_store_state = Rc::new(RefCell::new(TestTextStoreState::default()));
+            let test_store: ITextStoreACP = TestTextStore {
+                state: test_store_state.clone(),
+            }
+            .into();
+            let test_store_unknown: IUnknown = test_store.cast()?;
             let mut test_context = None;
             let mut test_edit_cookie = 0u32;
             unsafe {
                 document_manager.CreateContext(
                     _host_client_id,
                     0,
-                    None::<&IUnknown>,
+                    Some(&test_store_unknown),
                     &mut test_context,
                     &mut test_edit_cookie,
                 )?;
             }
             let test_context = test_context.ok_or_else(|| Error::from(E_FAIL))?;
+            if test_store_state.borrow().sink.is_none() {
+                return Err(E_FAIL.into());
+            }
             unsafe {
                 document_manager.Push(&test_context)?;
                 thread_manager.SetFocus(&document_manager)?;
@@ -934,18 +1337,7 @@ pub fn verify_registered_service() -> Result<()> {
                 TSF_KEY_TEST_CALLBACKS.load(Ordering::Acquire)
             );
 
-            let start_range = unsafe { test_context.GetStart(test_edit_cookie)? };
-            let end_range = unsafe { test_context.GetEnd(test_edit_cookie)? };
-            unsafe {
-                start_range.ShiftEndToRange(test_edit_cookie, &end_range, TF_ANCHOR_END)?;
-            }
-            let mut text_units = vec![0u16; 256];
-            let mut text_count = 0u32;
-            unsafe {
-                start_range.GetText(test_edit_cookie, 0, &mut text_units, &mut text_count)?;
-            }
-            let text_count = (text_count as usize).min(text_units.len());
-            let committed_text = String::from_utf16_lossy(&text_units[..text_count]);
+            let committed_text = String::from_utf16_lossy(&test_store_state.borrow().text);
             eprintln!("TSF_SELF_TEST: committed text from TSF context: {committed_text:?}");
             if !committed_text.contains("আমি ") {
                 eprintln!("TSF_SELF_TEST: FAIL — expected Bengali text `আমি ` was not found");
