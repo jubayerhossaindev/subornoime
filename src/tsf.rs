@@ -1,3 +1,5 @@
+#![allow(non_snake_case)]
+
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -130,19 +132,6 @@ fn ascii_from_virtual_key(key: u32) -> Option<char> {
 
 fn is_alpha_key(key: u32) -> bool {
     (VK_A.0 as u32..=VK_Z.0 as u32).contains(&key)
-}
-
-fn is_composition_boundary(key: u32) -> bool {
-    matches!(
-        key,
-        value if value == VK_BACK.0 as u32
-            || value == VK_ESCAPE.0 as u32
-            || value == VK_SPACE.0 as u32
-            || value == VK_RETURN.0 as u32
-            || value == VK_TAB.0 as u32
-    ) || ascii_from_virtual_key(key).is_some_and(|character| {
-        character.is_ascii_punctuation() || character.is_ascii_digit()
-    })
 }
 
 fn utf16(value: &str) -> Vec<u16> {
@@ -444,7 +433,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                 return Ok(BOOL(0));
             }
             let composing = state.contexts.get(&context_id(context)).is_some_and(|context| !context.raw_input.is_empty());
-            Ok(BOOL(i32::from(is_alpha_key(key) || (composing && is_composition_boundary(key)))))
+            Ok(BOOL(i32::from(is_alpha_key(key) || composing)))
         })
     }
 
