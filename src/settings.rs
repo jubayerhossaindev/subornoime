@@ -487,12 +487,12 @@ fn parse_settings_value(settings: &mut EngineSettings, key: &str, value: &str) -
         };
     }
     macro_rules! set_string {
-        ($field:expr, $valid:expr) => {
+        ($field:expr, $valid:expr) => {{
             if !($valid)(value) {
                 return false;
             }
             $field = value.to_owned();
-        };
+        }};
     }
 
     match key {
