@@ -844,7 +844,7 @@ fn registry_set_string(subkey: &str, value_name: Option<&str>, value: &str) -> R
 }
 
 fn hkey_classes_root() -> *mut c_void {
-    0x8000_0000u32 as usize as *mut c_void
+    0x8000_0000u32 as i32 as isize as *mut c_void
 }
 
 fn hresult_from_win32(code: u32) -> HRESULT {
