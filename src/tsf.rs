@@ -868,12 +868,18 @@ pub fn verify_registered_service() -> Result<()> {
                 let lparam = windows::Win32::Foundation::LPARAM(1);
                 let should_eat = unsafe { keystroke_manager.TestKeyDown(wparam, lparam)? };
                 if should_eat.0 == 0 {
-                    eprintln!("TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}", key);
+                    eprintln!(
+                        "TSF_SELF_TEST: FAIL — TSF declined virtual key 0x{:02X}",
+                        key
+                    );
                     return Err(E_FAIL.into());
                 }
                 let was_eaten = unsafe { keystroke_manager.KeyDown(wparam, lparam)? };
                 if was_eaten.0 == 0 {
-                    eprintln!("TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}", key);
+                    eprintln!(
+                        "TSF_SELF_TEST: FAIL — TSF did not consume virtual key 0x{:02X}",
+                        key
+                    );
                     return Err(E_FAIL.into());
                 }
             }
@@ -901,7 +907,9 @@ pub fn verify_registered_service() -> Result<()> {
                 document_manager.Pop(0)?;
                 thread_manager.SetFocus(None::<&ITfDocumentMgr>)?;
             }
-            eprintln!("TSF_SELF_TEST: PASS — Bengali composition and commit verified in TSF context");
+            eprintln!(
+                "TSF_SELF_TEST: PASS — Bengali composition and commit verified in TSF context"
+            );
             Ok(())
         })();
 
