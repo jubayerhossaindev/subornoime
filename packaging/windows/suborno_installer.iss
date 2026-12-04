@@ -15,8 +15,8 @@ UninstallDisplayIcon={app}\\Suborno.exe
 OutputDir=Output
 OutputBaseFilename=Suborno-Setup-x64
 SetupIconFile=..\\..\\src\\platform\\windows\\resources\\suborno.ico
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 Compression=lzma2
 SolidCompression=yes
@@ -42,7 +42,7 @@ Filename: "{sys}\\regsvr32.exe"; Parameters: "/s ""{app}\\SubornoTsf.dll"""; Sta
 Filename: "{app}\\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\\regsvr32.exe"; Parameters: "/s /u ""{app}\\SubornoTsf.dll"""; StatusMsg: "Unregistering Suborno Windows Text Service..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\\regsvr32.exe"; Parameters: "/s /u ""{app}\\SubornoTsf.dll"""; StatusMsg: "Unregistering Suborno Windows Text Service..."; Flags: runhidden waituntilterminated RunOnceId: "UnregisterSubornoTsf"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
