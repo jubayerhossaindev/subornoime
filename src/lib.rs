@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![cfg_attr(not(windows), allow(dead_code))]
 
 #[cfg(windows)]
