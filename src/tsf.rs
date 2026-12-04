@@ -11,7 +11,7 @@ use std::{
 };
 
 use windows::core::{
-    implement, ComObjectInterface, Error, GUID, HRESULT, Interface, Ref, Result, IUnknown,
+    implement, ComObjectInterface, Error, GUID, HRESULT, Interface, PCWSTR, Ref, Result, IUnknown,
 };
 use windows::Win32::{
     Foundation::{BOOL, E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
@@ -97,10 +97,10 @@ fn is_modifier_key(key: u32) -> bool {
 
 fn modifier_chord_is_down() -> bool {
     unsafe {
-        GetKeyState(VK_CONTROL) < 0
-            || GetKeyState(VK_MENU) < 0
-            || GetKeyState(VK_LWIN) < 0
-            || GetKeyState(VK_RWIN) < 0
+        GetKeyState(VK_CONTROL.0 as i32) < 0
+            || GetKeyState(VK_MENU.0 as i32) < 0
+            || GetKeyState(VK_LWIN.0 as i32) < 0
+            || GetKeyState(VK_RWIN.0 as i32) < 0
     }
 }
 
@@ -390,7 +390,14 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
                     uModifiers: TF_MOD_CONTROL | TF_MOD_ALT,
                 };
                 let description = wide_null("Toggle Suborno Bengali input");
-                if let Err(error) = manager.PreserveKey(client_id, &GUID_PRESERVED_KEY_TOGGLE, &preserved_key, &description) {
+                let description_pointer = PCWSTR(description.as_ptr());
+                if let Err(error) = manager.PreserveKey(
+                    client_id,
+                    &GUID_PRESERVED_KEY_TOGGLE,
+                    &preserved_key,
+                    &description_pointer,
+                    description.len().saturating_sub(1) as u32,
+                ) {
                     let _ = manager.UnadviseKeyEventSink(client_id);
                     return Err(error);
                 }
