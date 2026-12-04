@@ -26,11 +26,6 @@ use windows::Win32::{
         VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
         VK_SPACE, VK_TAB, VK_UP,
     },
-    UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, SetFocus,
-        SetForegroundWindow, ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
-        SW_SHOW,
-    },
     UI::TextServices::{
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
         GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITextStoreACP,
@@ -43,6 +38,10 @@ use windows::Win32::{
         TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY,
         TF_SELECTION, TF_SELECTIONSTYLE, TS_AE_END, TS_LF_READ, TS_LF_READWRITE, TS_RT_PLAIN,
         TS_RUNINFO, TS_SELECTION_ACP, TS_SS_NOHIDDENTEXT, TS_STATUS, TS_TEXTCHANGE,
+    },
+    UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, SW_SHOW, SetFocus,
+        SetForegroundWindow, ShowWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     },
 };
 use windows::core::{
