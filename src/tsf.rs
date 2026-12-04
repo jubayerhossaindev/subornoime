@@ -5,41 +5,38 @@ use std::{
     collections::HashMap,
     ffi::c_void,
     mem::ManuallyDrop,
-    panic::{catch_unwind, AssertUnwindSafe},
+    panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     ptr::{null, null_mut},
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use windows::core::{
-    implement, Error, GUID, HRESULT, Interface, BOOL, Ref, Result, IUnknown,
-};
 use windows::Win32::{
     Foundation::{E_FAIL, E_NOINTERFACE, E_POINTER, S_FALSE, S_OK},
     System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, IClassFactory,
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize, IClassFactory,
     },
     UI::Input::KeyboardAndMouse::{
-        GetKeyState, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
-        VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_A, VK_Z,
-        VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5,
-        VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
+        GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LMENU, VK_LWIN, VK_MENU,
+        VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA,
+        VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
+        VK_Z,
     },
     UI::TextServices::{
-        ITfCategoryMgr, ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl,
-        ITfContext, ITfContextComposition, ITfEditSession, ITfEditSession_Impl,
-        ITfInputProcessorProfiles, ITfInsertAtSelection, ITfKeyEventSink,
-        ITfKeyEventSink_Impl, ITfKeystrokeMgr, ITfTextInputProcessor,
-        ITfTextInputProcessor_Impl, TF_AE_END, TF_ANCHOR_END,
-        TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION, TF_ES_ASYNC,
-        TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL,
-        TF_PRESERVEDKEY, TF_SELECTION, TF_SELECTIONSTYLE,
-        GUID_TFCAT_TIPCAP_UIELEMENTENABLED, GUID_TFCAT_TIP_KEYBOARD,
         CLSID_TF_CategoryMgr, CLSID_TF_InputProcessorProfiles, CLSID_TF_ThreadMgr,
+        GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_UIELEMENTENABLED, ITfCategoryMgr,
+        ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl, ITfContext,
+        ITfContextComposition, ITfEditSession, ITfEditSession_Impl, ITfInputProcessorProfiles,
+        ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
+        ITfTextInputProcessor, ITfTextInputProcessor_Impl, TF_AE_END, TF_ANCHOR_END,
+        TF_CONTEXT_EDIT_CONTEXT_FLAGS, TF_DEFAULT_SELECTION, TF_ES_ASYNC, TF_ES_READWRITE,
+        TF_ES_SYNC, TF_IAS_NOQUERY, TF_MOD_ALT, TF_MOD_CONTROL, TF_PRESERVEDKEY, TF_SELECTION,
+        TF_SELECTIONSTYLE,
     },
 };
+use windows::core::{BOOL, Error, GUID, HRESULT, IUnknown, Interface, Ref, Result, implement};
 
 use windows_core::IUnknownImpl;
 
@@ -50,8 +47,7 @@ pub const CLSID_SUBORNO_TEXT_SERVICE: GUID =
     GUID::from_u128(0xe1cc38e7_f986_4371_ba1d_a527ca600677);
 pub const GUID_SUBORNO_BENGALI_PROFILE: GUID =
     GUID::from_u128(0x4b3e70d4_ed21_4c03_a909_920d404df6ef);
-const GUID_PRESERVED_KEY_TOGGLE: GUID =
-    GUID::from_u128(0x2b77aaf0_7686_4c5e_93a8_4e12b4e4f100);
+const GUID_PRESERVED_KEY_TOGGLE: GUID = GUID::from_u128(0x2b77aaf0_7686_4c5e_93a8_4e12b4e4f100);
 
 static LIVE_COM_OBJECTS: AtomicUsize = AtomicUsize::new(0);
 static SERVER_LOCKS: AtomicUsize = AtomicUsize::new(0);
@@ -131,21 +127,91 @@ fn ascii_with_modifiers(key: u32, shift_down: bool, caps_lock_on: bool) -> Optio
         const UNSHIFTED: &[u8; 10] = b"0123456789";
         const SHIFTED: &[u8; 10] = b")!@#$%^&*(";
         let index = (key - b'0' as u32) as usize;
-        return Some(if shift_down { SHIFTED[index] } else { UNSHIFTED[index] } as char);
+        return Some(if shift_down {
+            SHIFTED[index]
+        } else {
+            UNSHIFTED[index]
+        } as char);
     }
 
     Some(match key {
-        value if value == VK_OEM_1.0 as u32 => if shift_down { ':' } else { ';' },
-        value if value == VK_OEM_PLUS.0 as u32 => if shift_down { '+' } else { '=' },
-        value if value == VK_OEM_COMMA.0 as u32 => if shift_down { '<' } else { ',' },
-        value if value == VK_OEM_MINUS.0 as u32 => if shift_down { '_' } else { '-' },
-        value if value == VK_OEM_PERIOD.0 as u32 => if shift_down { '>' } else { '.' },
-        value if value == VK_OEM_2.0 as u32 => if shift_down { '?' } else { '/' },
-        value if value == VK_OEM_3.0 as u32 => if shift_down { '~' } else { '`' },
-        value if value == VK_OEM_4.0 as u32 => if shift_down { '{' } else { '[' },
-        value if value == VK_OEM_5.0 as u32 => if shift_down { '|' } else { '\\' },
-        value if value == VK_OEM_6.0 as u32 => if shift_down { '}' } else { ']' },
-        value if value == VK_OEM_7.0 as u32 => if shift_down { '"' } else { '\'' },
+        value if value == VK_OEM_1.0 as u32 => {
+            if shift_down {
+                ':'
+            } else {
+                ';'
+            }
+        }
+        value if value == VK_OEM_PLUS.0 as u32 => {
+            if shift_down {
+                '+'
+            } else {
+                '='
+            }
+        }
+        value if value == VK_OEM_COMMA.0 as u32 => {
+            if shift_down {
+                '<'
+            } else {
+                ','
+            }
+        }
+        value if value == VK_OEM_MINUS.0 as u32 => {
+            if shift_down {
+                '_'
+            } else {
+                '-'
+            }
+        }
+        value if value == VK_OEM_PERIOD.0 as u32 => {
+            if shift_down {
+                '>'
+            } else {
+                '.'
+            }
+        }
+        value if value == VK_OEM_2.0 as u32 => {
+            if shift_down {
+                '?'
+            } else {
+                '/'
+            }
+        }
+        value if value == VK_OEM_3.0 as u32 => {
+            if shift_down {
+                '~'
+            } else {
+                '`'
+            }
+        }
+        value if value == VK_OEM_4.0 as u32 => {
+            if shift_down {
+                '{'
+            } else {
+                '['
+            }
+        }
+        value if value == VK_OEM_5.0 as u32 => {
+            if shift_down {
+                '|'
+            } else {
+                '\\'
+            }
+        }
+        value if value == VK_OEM_6.0 as u32 => {
+            if shift_down {
+                '}'
+            } else {
+                ']'
+            }
+        }
+        value if value == VK_OEM_7.0 as u32 => {
+            if shift_down {
+                '"'
+            } else {
+                '\''
+            }
+        }
         _ => return None,
     })
 }
@@ -255,8 +321,7 @@ impl ITfEditSession_Impl for TextEditSession_Impl {
                             }
                             let range = unsafe { ManuallyDrop::take(&mut selection.range) }
                                 .ok_or_else(|| Error::from(E_FAIL))?;
-                            let context_composition: ITfContextComposition =
-                                self.context.cast()?;
+                            let context_composition: ITfContextComposition = self.context.cast()?;
                             let sink: ITfCompositionSink = CompositionSink {
                                 _module_object: ModuleObject::new(),
                                 state: self.state.clone(),
@@ -288,7 +353,11 @@ impl ITfEditSession_Impl for TextEditSession_Impl {
                         let insertion: ITfInsertAtSelection = self.context.cast()?;
                         let text_units = utf16(committed);
                         unsafe {
-                            insertion.InsertTextAtSelection(edit_cookie, TF_IAS_NOQUERY, &text_units)?;
+                            insertion.InsertTextAtSelection(
+                                edit_cookie,
+                                TF_IAS_NOQUERY,
+                                &text_units,
+                            )?;
                         }
                     }
                     let mut state = self
@@ -385,7 +454,11 @@ impl SubornoTextService {
 }
 
 impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
-    fn Activate(&self, thread_manager: Ref<'_, windows::Win32::UI::TextServices::ITfThreadMgr>, client_id: u32) -> Result<()> {
+    fn Activate(
+        &self,
+        thread_manager: Ref<'_, windows::Win32::UI::TextServices::ITfThreadMgr>,
+        client_id: u32,
+    ) -> Result<()> {
         catch_com(|| {
             let thread_manager = thread_manager
                 .as_ref()
@@ -419,14 +492,22 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
             }
             eprintln!("TSF_ACTIVATE: key sink advised and preserved key registered");
             self.client_id.set(client_id);
-            *self.keystroke_manager.try_borrow_mut().map_err(|_| Error::from(E_FAIL))? = Some(manager);
+            *self
+                .keystroke_manager
+                .try_borrow_mut()
+                .map_err(|_| Error::from(E_FAIL))? = Some(manager);
             Ok(())
         })
     }
 
     fn Deactivate(&self) -> Result<()> {
         catch_com(|| {
-            if let Some(manager) = self.keystroke_manager.try_borrow_mut().map_err(|_| Error::from(E_FAIL))?.take() {
+            if let Some(manager) = self
+                .keystroke_manager
+                .try_borrow_mut()
+                .map_err(|_| Error::from(E_FAIL))?
+                .take()
+            {
                 let preserved_key = TF_PRESERVEDKEY {
                     uVKey: b'B' as u32,
                     uModifiers: TF_MOD_CONTROL | TF_MOD_ALT,
@@ -437,7 +518,11 @@ impl ITfTextInputProcessor_Impl for SubornoTextService_Impl {
                 }
             }
             self.client_id.set(0);
-            self.state.try_borrow_mut().map_err(|_| Error::from(E_FAIL))?.contexts.clear();
+            self.state
+                .try_borrow_mut()
+                .map_err(|_| Error::from(E_FAIL))?
+                .contexts
+                .clear();
             Ok(())
         })
     }
@@ -448,7 +533,12 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         Ok(())
     }
 
-    fn OnTestKeyDown(&self, context: Ref<'_, ITfContext>, wparam: windows::Win32::Foundation::WPARAM, _lparam: windows::Win32::Foundation::LPARAM) -> Result<BOOL> {
+    fn OnTestKeyDown(
+        &self,
+        context: Ref<'_, ITfContext>,
+        wparam: windows::Win32::Foundation::WPARAM,
+        _lparam: windows::Win32::Foundation::LPARAM,
+    ) -> Result<BOOL> {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             let key = wparam.0 as u32;
@@ -459,16 +549,29 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             if !state.enabled {
                 return Ok(BOOL(0));
             }
-            let composing = state.contexts.get(&context_id(context)).is_some_and(|context| !context.raw_input.is_empty());
+            let composing = state
+                .contexts
+                .get(&context_id(context))
+                .is_some_and(|context| !context.raw_input.is_empty());
             Ok(BOOL(i32::from(is_alpha_key(key) || composing)))
         })
     }
 
-    fn OnTestKeyUp(&self, _context: Ref<'_, ITfContext>, _wparam: windows::Win32::Foundation::WPARAM, _lparam: windows::Win32::Foundation::LPARAM) -> Result<BOOL> {
+    fn OnTestKeyUp(
+        &self,
+        _context: Ref<'_, ITfContext>,
+        _wparam: windows::Win32::Foundation::WPARAM,
+        _lparam: windows::Win32::Foundation::LPARAM,
+    ) -> Result<BOOL> {
         Ok(BOOL(0))
     }
 
-    fn OnKeyDown(&self, context: Ref<'_, ITfContext>, wparam: windows::Win32::Foundation::WPARAM, _lparam: windows::Win32::Foundation::LPARAM) -> Result<BOOL> {
+    fn OnKeyDown(
+        &self,
+        context: Ref<'_, ITfContext>,
+        wparam: windows::Win32::Foundation::WPARAM,
+        _lparam: windows::Win32::Foundation::LPARAM,
+    ) -> Result<BOOL> {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             let key = wparam.0 as u32;
@@ -478,7 +581,10 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             let id = context_id(context);
 
             let action = {
-                let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(E_FAIL))?;
+                let mut state = self
+                    .state
+                    .try_borrow_mut()
+                    .map_err(|_| Error::from(E_FAIL))?;
                 if !state.enabled {
                     return Ok(BOOL(0));
                 }
@@ -544,7 +650,12 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         })
     }
 
-    fn OnKeyUp(&self, _context: Ref<'_, ITfContext>, _wparam: windows::Win32::Foundation::WPARAM, _lparam: windows::Win32::Foundation::LPARAM) -> Result<BOOL> {
+    fn OnKeyUp(
+        &self,
+        _context: Ref<'_, ITfContext>,
+        _wparam: windows::Win32::Foundation::WPARAM,
+        _lparam: windows::Win32::Foundation::LPARAM,
+    ) -> Result<BOOL> {
         Ok(BOOL(0))
     }
 
@@ -556,7 +667,10 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
             if unsafe { *guid } != GUID_PRESERVED_KEY_TOGGLE {
                 return Ok(BOOL(0));
             }
-            let mut state = self.state.try_borrow_mut().map_err(|_| Error::from(E_FAIL))?;
+            let mut state = self
+                .state
+                .try_borrow_mut()
+                .map_err(|_| Error::from(E_FAIL))?;
             state.enabled = !state.enabled;
             Ok(BOOL(1))
         })
@@ -579,7 +693,9 @@ impl windows::Win32::System::Com::IClassFactory_Impl for SubornoClassFactory_Imp
             if object.is_null() || requested_iid.is_null() {
                 return Err(E_POINTER.into());
             }
-            unsafe { *object = null_mut(); }
+            unsafe {
+                *object = null_mut();
+            }
             if outer.as_ref().is_some() {
                 return Err(HRESULT(0x80040110u32 as i32).into());
             }
@@ -588,7 +704,9 @@ impl windows::Win32::System::Com::IClassFactory_Impl for SubornoClassFactory_Imp
                 return Err(E_NOINTERFACE.into());
             }
             let service: ITfTextInputProcessor = SubornoTextService::new().into();
-            unsafe { *object = service.into_raw(); }
+            unsafe {
+                *object = service.into_raw();
+            }
             Ok(())
         })
     }
@@ -597,7 +715,9 @@ impl windows::Win32::System::Com::IClassFactory_Impl for SubornoClassFactory_Imp
         if lock.0 != 0 {
             SERVER_LOCKS.fetch_add(1, Ordering::AcqRel);
         } else {
-            let _ = SERVER_LOCKS.try_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_sub(1));
+            let _ = SERVER_LOCKS.try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+                value.checked_sub(1)
+            });
         }
         Ok(())
     }
@@ -640,9 +760,8 @@ pub fn verify_registered_service() -> Result<()> {
         eprintln!("TSF_SELF_TEST: PASS — Bengali language profile is enabled");
 
         eprintln!("TSF_SELF_TEST: creating ITfThreadMgr");
-        let thread_manager: windows::Win32::UI::TextServices::ITfThreadMgr = unsafe {
-            CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)?
-        };
+        let thread_manager: windows::Win32::UI::TextServices::ITfThreadMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)? };
         eprintln!("TSF_SELF_TEST: activating host TSF thread manager");
         let _host_client_id = unsafe { thread_manager.Activate()? };
 
@@ -783,7 +902,9 @@ pub unsafe extern "system" fn DllGetClassObject(
         if class_id.is_null() || requested_iid.is_null() || object.is_null() {
             return Err(E_POINTER.into());
         }
-        unsafe { *object = null_mut(); }
+        unsafe {
+            *object = null_mut();
+        }
         if unsafe { *class_id } != CLSID_SUBORNO_TEXT_SERVICE {
             return Err(HRESULT(0x80040111u32 as i32).into());
         }
@@ -795,7 +916,9 @@ pub unsafe extern "system" fn DllGetClassObject(
             _module_object: ModuleObject::new(),
         }
         .into();
-        unsafe { *object = factory.into_raw(); }
+        unsafe {
+            *object = factory.into_raw();
+        }
         Ok(())
     })
     .map(|_| S_OK)
@@ -804,9 +927,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 
 #[unsafe(no_mangle)]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
-    if LIVE_COM_OBJECTS.load(Ordering::Acquire) == 0
-        && SERVER_LOCKS.load(Ordering::Acquire) == 0
-    {
+    if LIVE_COM_OBJECTS.load(Ordering::Acquire) == 0 && SERVER_LOCKS.load(Ordering::Acquire) == 0 {
         S_OK
     } else {
         S_FALSE
@@ -858,9 +979,8 @@ fn register_server() -> Result<()> {
             )?;
         }
 
-        let categories: ITfCategoryMgr = unsafe {
-            CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)?
-        };
+        let categories: ITfCategoryMgr =
+            unsafe { CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)? };
         unsafe {
             categories.RegisterCategory(
                 &CLSID_SUBORNO_TEXT_SERVICE,
@@ -887,7 +1007,9 @@ fn unregister_server() -> Result<()> {
         let profiles: ITfInputProcessorProfiles = unsafe {
             CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?
         };
-        unsafe { profiles.Unregister(&CLSID_SUBORNO_TEXT_SERVICE)?; }
+        unsafe {
+            profiles.Unregister(&CLSID_SUBORNO_TEXT_SERVICE)?;
+        }
         Ok(())
     });
     let registry_result = unregister_com_class();
@@ -903,7 +1025,9 @@ fn with_com_apartment<T>(callback: impl FnOnce() -> Result<T>) -> Result<T> {
     }
     let result = callback();
     if should_uninitialize {
-        unsafe { CoUninitialize(); }
+        unsafe {
+            CoUninitialize();
+        }
     }
     result
 }
@@ -986,7 +1110,9 @@ fn registry_set_string(subkey: &str, value_name: Option<&str>, value: &str) -> R
             data.len() as u32,
         )
     };
-    unsafe { RegCloseKey(key); }
+    unsafe {
+        RegCloseKey(key);
+    }
 
     if write_result == 0 {
         Ok(())

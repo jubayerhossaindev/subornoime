@@ -1,11 +1,11 @@
 use std::env;
 
 use windows::{
-    core::PCWSTR,
     Win32::{
-        UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK},
         UI::WindowsAndMessaging::MessageBoxW,
+        UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK},
     },
+    core::PCWSTR,
 };
 
 fn main() {
