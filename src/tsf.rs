@@ -20,7 +20,7 @@ use windows::Win32::{
     },
     UI::Input::KeyboardAndMouse::{
         GetKeyState, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LMENU, VK_LWIN,
-        VK_MENU, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
+        VK_MENU, VK_NUMLOCK, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
         VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_RETURN, VK_RWIN, VK_SHIFT,
         VK_SPACE, VK_TAB, VK_UP, VK_Z,
     },
@@ -592,16 +592,22 @@ fn modifier_chord_is_down() -> bool {
 }
 
 fn ascii_from_virtual_key(key: u32) -> Option<char> {
-    let (shift_down, caps_lock_on) = unsafe {
+    let (shift_down, caps_lock_on, num_lock_on) = unsafe {
         (
             GetKeyState(VK_SHIFT.0 as i32) < 0,
             (GetKeyState(VK_CAPITAL.0 as i32) as u16 & 1) != 0,
+            (GetKeyState(VK_NUMLOCK.0 as i32) as u16 & 1) != 0,
         )
     };
-    ascii_with_modifiers(key, shift_down, caps_lock_on)
+    ascii_with_modifiers(key, shift_down, caps_lock_on, num_lock_on)
 }
 
-fn ascii_with_modifiers(key: u32, shift_down: bool, caps_lock_on: bool) -> Option<char> {
+fn ascii_with_modifiers(
+    key: u32,
+    shift_down: bool,
+    caps_lock_on: bool,
+    num_lock_on: bool,
+) -> Option<char> {
     if (b'A' as u32..=b'Z' as u32).contains(&key) {
         let character = char::from_u32(key)?;
         return Some(if shift_down ^ caps_lock_on {
@@ -619,6 +625,15 @@ fn ascii_with_modifiers(key: u32, shift_down: bool, caps_lock_on: bool) -> Optio
         } else {
             UNSHIFTED[index]
         } as char);
+    }
+
+    // VK_NUMPAD0..VK_NUMPAD9 are 0x60..=0x69. Without NumLock these keys
+    // are navigation commands and remain available to the host application.
+    if (0x60..=0x69).contains(&key) {
+        if !num_lock_on {
+            return None;
+        }
+        return char::from_u32(b'0' as u32 + (key - 0x60));
     }
 
     Some(match key {
@@ -703,8 +718,13 @@ fn ascii_with_modifiers(key: u32, shift_down: bool, caps_lock_on: bool) -> Optio
     })
 }
 
-fn is_alpha_key(key: u32) -> bool {
-    (VK_A.0 as u32..=VK_Z.0 as u32).contains(&key)
+fn is_text_key(key: u32) -> bool {
+    ascii_from_virtual_key(key).is_some()
+}
+
+fn key_repeat_count(lparam: isize) -> usize {
+    let count = (lparam as u32 & 0xFFFF) as usize;
+    if count == 0 { 1 } else { count }
 }
 
 fn utf16(value: &str) -> Vec<u16> {
@@ -1055,11 +1075,11 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                 .contexts
                 .get(&context_id(context))
                 .is_some_and(|context| !context.input_session.raw_input().is_empty());
-            let accepted = is_alpha_key(key) || composing;
+            let accepted = is_text_key(key) || composing;
             if TRACE_TSF_KEY_EVENTS.load(Ordering::Acquire) {
                 eprintln!(
                     "TSF_KEY_TRACE: OnTestKeyDown key=0x{key:02X} alpha={} composing={composing} accepted={accepted}",
-                    is_alpha_key(key)
+                    is_text_key(key)
                 );
             }
             Ok(BOOL(i32::from(accepted)))
@@ -1079,7 +1099,7 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
         &self,
         context: Ref<'_, ITfContext>,
         wparam: windows::Win32::Foundation::WPARAM,
-        _lparam: windows::Win32::Foundation::LPARAM,
+        lparam: windows::Win32::Foundation::LPARAM,
     ) -> Result<BOOL> {
         catch_com(|| {
             let context = context.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
@@ -1101,11 +1121,11 @@ impl ITfKeyEventSink_Impl for SubornoTextService_Impl {
                 let context_state = state.contexts.entry(id).or_default();
                 let composing = !context_state.input_session.raw_input().is_empty();
 
-                if is_alpha_key(key) {
+                if is_text_key(key) {
                     if let Some(character) = ascii_from_virtual_key(key) {
-                        if context_state
-                            .input_session
-                            .append_text(&character.to_string())
+                        let repeated_text: String =
+                            std::iter::repeat(character).take(key_repeat_count(lparam.0)).collect();
+                        if context_state.input_session.append_text(&repeated_text)
                             != InputStatus::Updated
                         {
                             return Ok(BOOL(0));
@@ -1833,18 +1853,25 @@ mod key_character_tests {
 
     #[test]
     fn letters_follow_shift_caps_lock_xor() {
-        assert_eq!(ascii_with_modifiers(b'T' as u32, false, false), Some('t'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, true, false), Some('T'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, false, true), Some('T'));
-        assert_eq!(ascii_with_modifiers(b'T' as u32, true, true), Some('t'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, false, false, false), Some('t'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, true, false, false), Some('T'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, false, true, false), Some('T'));
+        assert_eq!(ascii_with_modifiers(b'T' as u32, true, true, false), Some('t'));
     }
 
     #[test]
     fn number_row_and_punctuation_follow_shift_state() {
-        assert_eq!(ascii_with_modifiers(b'1' as u32, false, false), Some('1'));
-        assert_eq!(ascii_with_modifiers(b'1' as u32, true, false), Some('!'));
-        assert_eq!(ascii_with_modifiers(0xBA, false, false), Some(';'));
-        assert_eq!(ascii_with_modifiers(0xBA, true, false), Some(':'));
-        assert_eq!(ascii_with_modifiers(0xDC, true, false), Some('|'));
+        assert_eq!(ascii_with_modifiers(b'1' as u32, false, false, false), Some('1'));
+        assert_eq!(ascii_with_modifiers(b'1' as u32, true, false, false), Some('!'));
+        assert_eq!(ascii_with_modifiers(0xBA, false, false, false), Some(';'));
+        assert_eq!(ascii_with_modifiers(0xBA, true, false, false), Some(':'));
+        assert_eq!(ascii_with_modifiers(0xDC, true, false, false), Some('|'));
+    }
+
+    #[test]
+    fn numpad_digits_require_num_lock() {
+        assert_eq!(ascii_with_modifiers(0x61, false, false, false), None);
+        assert_eq!(ascii_with_modifiers(0x60, false, false, true), Some('0'));
+        assert_eq!(ascii_with_modifiers(0x69, false, false, true), Some('9'));
     }
 }
