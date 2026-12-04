@@ -9,7 +9,7 @@ use std::{
 
 use windows_sys::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::HBRUSH,
+    Graphics::Gdi::UpdateWindow,
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId},
     UI::{
         Input::KeyboardAndMouse::{
@@ -181,7 +181,8 @@ fn send_replacement(word: &str, replacement: &str, replay: Option<ReplayKey>) ->
             push_keyboard_input(&mut inputs, virtual_key, 0, KEYEVENTF_KEYUP);
         }
         Some(ReplayKey::Character(character)) => {
-            for unit in character.encode_utf16() {
+            let mut encoded = [0u16; 2];
+            for &unit in character.encode_utf16(&mut encoded).iter() {
                 push_keyboard_input(&mut inputs, 0, unit, KEYEVENTF_UNICODE);
                 push_keyboard_input(&mut inputs, 0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
             }
@@ -395,7 +396,7 @@ unsafe fn create_child_controls(window: HWND, instance: HINSTANCE) {
             WS_CHILD
                 | WS_VISIBLE
                 | WS_TABSTOP
-                | windows_sys::Win32::UI::WindowsAndMessaging::BS_PUSHBUTTON,
+                | (windows_sys::Win32::UI::WindowsAndMessaging::BS_PUSHBUTTON as u32),
             24,
             100,
             210,
@@ -488,7 +489,7 @@ pub fn run() -> Result<(), String> {
             hInstance: instance,
             hIcon: null_mut(),
             hCursor: null_mut(),
-            hbrBackground: null_mut::<HBRUSH>(),
+            hbrBackground: null_mut(),
             lpszMenuName: null(),
             lpszClassName: class_name.as_ptr(),
         };
