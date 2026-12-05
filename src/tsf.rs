@@ -1876,7 +1876,7 @@ impl TestWindow {
             )?
         };
         unsafe {
-            ShowWindow(window, SW_SHOW);
+            let _ = ShowWindow(window, SW_SHOW);
             let _ = SetForegroundWindow(window);
             let _ = SetFocus(Some(window));
         }
