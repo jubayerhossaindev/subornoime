@@ -2116,6 +2116,124 @@ if ($null -ne $topbar) {
         }
     }
     Add-Result 'TOP-zone.mode-invoke' 'real mouse click toggles mode and restores original layout' ("before='$($layoutBefore.Name)' changed-to='$modeChangedName' $restoreDetails") ($modeChanged -and $modeRestored)
+
+    # Layout menu: open it with the real topbar label hit target, select a
+    # different layout using a real pointer click, verify the label changes,
+    # then restore the user's original layout.
+    $layoutBefore = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+    $layoutMenuClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-menu' -ContainerWindow $topbar -AutomationId 'zone.layout' -ProcessId $process.Id
+    $layoutMenu = if ($layoutMenuClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $alternateLayoutItem = $null
+    $alternateLayoutName = ''
+    if ($null -ne $layoutMenu -and $layoutBefore.Success) {
+        for ($menuIndex = 0; $menuIndex -lt 16; $menuIndex++) {
+            $candidate = Try-FindById $layoutMenu ("menu.item.{0}" -f $menuIndex)
+            if ($null -eq $candidate) { break }
+            $candidateSnapshot = Try-GetElementSnapshot $candidate
+            if ($candidateSnapshot.Success -and $candidateSnapshot.Name -ne $layoutBefore.Name) {
+                $alternateLayoutItem = $candidate
+                $alternateLayoutName = $candidateSnapshot.Name
+                break
+            }
+        }
+    }
+    $layoutSelected = $false
+    $layoutRestored = $false
+    $layoutSelectionClick = 'not attempted'
+    if ($null -ne $alternateLayoutItem) {
+        $menuItemId = $alternateLayoutItem.Current.AutomationId
+        $layoutSelectionClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-select' -ContainerWindow $layoutMenu -AutomationId $menuItemId -ProcessId $process.Id
+        if ($layoutSelectionClick -eq 'OK') {
+            $layoutWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($layoutWatch.ElapsedMilliseconds -lt 3000) {
+                $changedLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                if ($changedLayout.Success -and $changedLayout.Name -eq $alternateLayoutName) {
+                    $layoutSelected = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            $layoutWatch.Stop()
+        }
+        if ($layoutSelected) {
+            $restoreMenuClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-restore-menu' -ContainerWindow $topbar -AutomationId 'zone.layout' -ProcessId $process.Id
+            $restoreMenu = if ($restoreMenuClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+            if ($null -ne $restoreMenu) {
+                for ($menuIndex = 0; $menuIndex -lt 16; $menuIndex++) {
+                    $candidate = Try-FindById $restoreMenu ("menu.item.{0}" -f $menuIndex)
+                    if ($null -eq $candidate) { break }
+                    $candidateSnapshot = Try-GetElementSnapshot $candidate
+                    if ($candidateSnapshot.Success -and $candidateSnapshot.Name -eq $layoutBefore.Name) {
+                        $restoreItemId = $candidate.Current.AutomationId
+                        $restoreClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-restore' -ContainerWindow $restoreMenu -AutomationId $restoreItemId -ProcessId $process.Id
+                        if ($restoreClick -eq 'OK') {
+                            $restoreWatch = [System.Diagnostics.Stopwatch]::StartNew()
+                            while ($restoreWatch.ElapsedMilliseconds -lt 3000) {
+                                $restoredLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                                if ($restoredLayout.Success -and $restoredLayout.Name -eq $layoutBefore.Name) {
+                                    $layoutRestored = $true
+                                    break
+                                }
+                                Start-Sleep -Milliseconds 50
+                            }
+                            $restoreWatch.Stop()
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+    Add-Result 'TOP-zone.layout-invoke' 'layout label opens its menu, switches a layout, and restores the original layout' ("before='$($layoutBefore.Name)' selected='$alternateLayoutName' switched=$layoutSelected restored=$layoutRestored") ($layoutSelected -and $layoutRestored)
+
+    # More menu: select the on-screen keyboard entry using real mouse input,
+    # verify the OSK window appears, then close the OSK through its UIA action.
+    $moreClick = Invoke-MouseClickCenter -Id 'TOP-zone.more' -ContainerWindow $topbar -AutomationId 'zone.wrench' -ProcessId $process.Id
+    $moreMenu = if ($moreClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $moreMenuItem = if ($null -ne $moreMenu) { Try-FindById $moreMenu 'menu.item.1' } else { $null }
+    $moreMenuItemClick = 'not attempted'
+    $oskOpenedFromTopbar = $false
+    $oskClosedFromTopbar = $false
+    if ($null -ne $moreMenuItem) {
+        $moreMenuItemClick = Invoke-MouseClickCenter -Id 'TOP-zone.more-osk' -ContainerWindow $moreMenu -AutomationId 'menu.item.1' -ProcessId $process.Id
+        if ($moreMenuItemClick -eq 'OK') {
+            $oskFromMenu = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+            $oskOpenedFromTopbar = ($null -ne $oskFromMenu)
+            if ($oskOpenedFromTopbar) {
+                $oskClose = Try-FindById $oskFromMenu 'element-2'
+                if ($null -ne $oskClose) {
+                    $oskClosePattern = Invoke-Pattern 'TOP-zone.more-osk-close' $oskClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'element-2'
+                    if ($oskClosePattern.Success) {
+                        $oskCloseAction = Try-InvokePattern -Pattern $oskClosePattern.Pattern -AutomationId 'element-2' -RuntimeId (Get-RuntimeIdString $oskClose) -CurrentPage 'osk'
+                        $oskClosedFromTopbar = $oskCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
+                    }
+                }
+            }
+        }
+    }
+    Add-Result 'TOP-zone.more-invoke' 'More menu opens OSK from the topbar and closes it cleanly' ("menuClick=$moreMenuItemClick oskOpened=$oskOpenedFromTopbar oskClosed=$oskClosedFromTopbar") ($moreClick -eq 'OK' -and $null -ne $moreMenu -and $oskOpenedFromTopbar -and $oskClosedFromTopbar)
+
+    # Power menu: use the first item to hide the topbar to the tray, verify
+    # it becomes invisible, then use the existing second-instance path to
+    # restore it without exiting the audit target.
+    $powerClick = Invoke-MouseClickCenter -Id 'TOP-zone.power' -ContainerWindow $topbar -AutomationId 'zone.close' -ProcessId $process.Id
+    $powerMenu = if ($powerClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $trayItem = if ($null -ne $powerMenu) { Try-FindById $powerMenu 'menu.item.0' } else { $null }
+    $trayClick = 'not attempted'
+    $hiddenToTray = $false
+    $topbarRestored = $false
+    if ($null -ne $trayItem) {
+        $trayClick = Invoke-MouseClickCenter -Id 'TOP-zone.power-tray' -ContainerWindow $powerMenu -AutomationId 'menu.item.0' -ProcessId $process.Id
+        if ($trayClick -eq 'OK') {
+            Start-Sleep -Milliseconds 150
+            $visibleTopbar = Find-NativeWindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -RequireVisible
+            $hiddenToTray = ($visibleTopbar -eq [IntPtr]::Zero)
+            [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmSecondInstanceShowTopbar, [IntPtr]::Zero, [IntPtr]::Zero)
+            $restoredTopbarWindow = Wait-WindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+            $topbarRestored = ($null -ne $restoredTopbarWindow)
+        }
+    }
+    Add-Result 'TOP-zone.power-invoke' 'Power menu hides to tray and the second-instance restore path shows the topbar' ("menuClick=$trayClick hidden=$hiddenToTray restored=$topbarRestored") ($powerClick -eq 'OK' -and $null -ne $powerMenu -and $null -ne $trayItem -and $hiddenToTray -and $topbarRestored)
 } else {
     Add-Result 'TOP-open' 'Topbar window opened via second_instance_show_topbar' "NOT OPEN ($script:lastUiaError)" $false
 }

@@ -3,7 +3,7 @@
 // Floating desktop topbar pill: a small always-on-top bar showing the active
 // input mode with four keyboard- and pointer-accessible click zones —
 // mode icon (English↔বাংলা quick toggle), label (keyboard-layout menu),
-// wrench (settings/about), and close (switch to tray / exit). Right-click
+// More (settings/OSK/font/about), and Power (system tray / exit). Right-click
 // opens the full desktop context menu. Draggable; dims after system-wide
 // idle when enabled in settings.
 

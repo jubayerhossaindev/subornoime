@@ -21,10 +21,12 @@
     "menu.show_topbar": "Show Topbar",
     "menu.font": "Font",
     "menu.font_system_default": "System Default",
+    "action.more": "More",
+    "action.power": "Power",
     "mode.toggle": "Toggle English or Bangla",
     "tooltip.layout": "Switch the keyboard layout",
-    "tooltip.settings": "Settings, font, and more",
-    "tooltip.tray": "Send to the system tray or exit",
+    "tooltip.more": "Open settings and other tools",
+    "tooltip.power": "System tray and exit options",
     "tooltip.toggle": "Switch between English and Bangla"
   },
   "settings": {

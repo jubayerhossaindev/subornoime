@@ -114,6 +114,17 @@
     "TOP-zone.close": ["TOP-ZONE-04"],
     "TOP-zone.mode-coords": ["TOP-ZONE-01"],
     "TOP-zone.mode-restore-coords": ["TOP-ZONE-01"],
-    "TOP-zone.mode-invoke": ["TOP-ZONE-01"]
+    "TOP-zone.mode-invoke": ["TOP-ZONE-01"],
+    "TOP-zone.layout-menu-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-select-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-restore-menu-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-restore-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-invoke": ["TOP-ZONE-02"],
+    "TOP-zone.more-coords": ["TOP-ZONE-03"],
+    "TOP-zone.more-osk-coords": ["TOP-ZONE-03"],
+    "TOP-zone.more-invoke": ["TOP-ZONE-03"],
+    "TOP-zone.power-coords": ["TOP-ZONE-04"],
+    "TOP-zone.power-tray-coords": ["TOP-ZONE-04"],
+    "TOP-zone.power-invoke": ["TOP-ZONE-04"]
   }
 }

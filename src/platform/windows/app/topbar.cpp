@@ -26,12 +26,12 @@ constexpr int design_height = 44;
 constexpr int design_radius = ui::metrics::radius_pill;
 // The 44-DPI-scaled hit area is large enough for reliable pointer interaction.
 // The two right-side actions each receive a 48x44 design-pixel target.
-constexpr int design_min_width = 210;
-constexpr int design_max_width = 420;
+constexpr int design_min_width = 250;
+constexpr int design_max_width = 480;
 constexpr int design_label_left = 44;
-constexpr int design_label_right_gap = 104;
-constexpr int design_close_span = 48;
-constexpr int design_wrench_span = 96;
+constexpr int design_label_right_gap = 148;
+constexpr int design_close_span = 76;
+constexpr int design_wrench_span = 148;
 
 // Wrench glyph color comes from the theme token accent_warm (the measured
 
@@ -76,11 +76,9 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
     bool has_keyboard_focus = false;
     bool mouse_tracked = false;
     int current_alpha = -1;
-    // Native tooltips for the icon-only zones (the Win32 accessibility
+    // Native tooltips reinforce the visible action labels and accessible
 
-    // guidance: icon-only controls need tooltips alongside accessible
-
-    // names). TTF_SUBCLASS rect tools — no message relay needed.
+    // names. TTF_SUBCLASS rect tools — no message relay needed.
 
     HWND tooltip = nullptr;
     std::wstring tooltip_texts[4];
@@ -131,7 +129,7 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
             return true;
         case 1:  // wrench: app menu (primary action = Settings)
 
-            out.name = ui::text("topbar.menu.settings", L"Settings…");
+            out.name = ui::text("topbar.action.more", L"More options");
             out.automation_id = L"zone.wrench";
             out.rect = RECT{window_width - ui::scaled(dpi, design_wrench_span),
                             inset,
@@ -140,7 +138,7 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
             return true;
         case 2:  // close: menu (primary action = System Tray)
 
-            out.name = ui::text("topbar.menu.switch_to_tray", L"System Tray");
+            out.name = ui::text("topbar.action.power", L"Power options");
             out.automation_id = L"zone.close";
             out.rect = RECT{window_width - ui::scaled(dpi, design_close_span),
                             inset,
@@ -205,9 +203,9 @@ const wchar_t* tooltip_text(int zone) {
     case 0:
         return ui::text("topbar.tooltip.layout", L"Switch the keyboard layout");
     case 1:
-        return ui::text("topbar.tooltip.settings", L"Settings, font, and more");
+        return ui::text("topbar.tooltip.more", L"Open settings and other tools");
     case 2:
-        return ui::text("topbar.tooltip.tray", L"Send to the system tray or exit");
+        return ui::text("topbar.tooltip.power", L"System tray and exit options");
     default:
         return ui::text("topbar.tooltip.toggle", L"Switch between English and Bangla");
     }
@@ -533,56 +531,28 @@ void paint(Topbar::TopbarWindowState& window_state, HDC device_context) {
                     sh(window_state, design_height)};
     ui::draw_text(device_context, window_state.layout_label.c_str(), label_rect, ui::theme_text());
 
-    // Wrench glyph (simple GDI wrench silhouette), right-anchored.
+    // Visible action labels replace ambiguous, tiny icon-only glyphs.
 
-    const int wx =
-        window_state.window_width - sh(window_state, (design_wrench_span + design_close_span) / 2);
-    const int wy = sh(window_state, design_height) / 2;
-    HPEN wrench_pen = ::CreatePen(PS_SOLID, sh(window_state, 3), ui::theme_accent_warm());
-    if (wrench_pen != nullptr) {
-        const HGDIOBJ previous = ::SelectObject(device_context, wrench_pen);
-        ::MoveToEx(device_context, wx - sh(window_state, 4), wy + sh(window_state, 4), nullptr);
-        ::LineTo(device_context, wx + sh(window_state, 4), wy - sh(window_state, 4));
-        // Wrench head: small open circle at the top-right end.
+    // Each label is centered within the same hit-test/UIA rectangle.
+    const RECT more_rect{window_state.window_width - sh(window_state, design_wrench_span),
+                         0,
+                         window_state.window_width - sh(window_state, design_close_span),
+                         sh(window_state, design_height)};
+    ui::draw_text(device_context,
+                  ui::text("topbar.action.more", L"More"),
+                  more_rect,
+                  ui::theme_text(),
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-        HBRUSH fill = ::CreateSolidBrush(ui::theme_surface_topbar());
-        HPEN outline = ::CreatePen(PS_SOLID, sh(window_state, 2), ui::theme_accent_warm());
-        if (fill != nullptr && outline != nullptr) {
-            const HGDIOBJ previous_pen = ::SelectObject(device_context, outline);
-            const HGDIOBJ previous_brush = ::SelectObject(device_context, fill);
-            ::Ellipse(device_context,
-                      wx + sh(window_state, 1),
-                      wy - sh(window_state, 7),
-                      wx + sh(window_state, 8),
-                      wy);
-            ::SelectObject(device_context, previous_brush);
-            ::SelectObject(device_context, previous_pen);
-        }
-        if (fill != nullptr) {
-            ::DeleteObject(fill);
-        }
-        if (outline != nullptr) {
-            ::DeleteObject(outline);
-        }
-        ::SelectObject(device_context, previous);
-        ::DeleteObject(wrench_pen);
-    }
-
-    // Close glyph: two crossing lines, right-anchored.
-
-    const int cx = window_state.window_width - sh(window_state, design_close_span / 2);
-    const int cy = sh(window_state, design_height) / 2;
-    const int arm = sh(window_state, 5);
-    HPEN close_pen = ui::create_round_pen(sh(window_state, 2), ui::theme_text());
-    if (close_pen != nullptr) {
-        const HGDIOBJ previous = ::SelectObject(device_context, close_pen);
-        ::MoveToEx(device_context, cx - arm, cy - arm, nullptr);
-        ::LineTo(device_context, cx + arm, cy + arm);
-        ::MoveToEx(device_context, cx + arm, cy - arm, nullptr);
-        ::LineTo(device_context, cx - arm, cy + arm);
-        ::SelectObject(device_context, previous);
-        ::DeleteObject(close_pen);
-    }
+    const RECT power_rect{window_state.window_width - sh(window_state, design_close_span),
+                          0,
+                          window_state.window_width,
+                          sh(window_state, design_height)};
+    ui::draw_text(device_context,
+                  ui::text("topbar.action.power", L"Power"),
+                  power_rect,
+                  ui::theme_text(),
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 void anchor_for_zone(const Topbar::TopbarWindowState& window_state,

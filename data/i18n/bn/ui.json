@@ -21,10 +21,12 @@
     "menu.show_topbar": "টপবার দেখান",
     "menu.font": "ফন্ট",
     "menu.font_system_default": "সিস্টেম ডিফল্ট",
+    "action.more": "আরও",
+    "action.power": "পাওয়ার",
     "mode.toggle": "ইংরেজি/বাংলা বদল",
     "tooltip.layout": "কীবোর্ড লেআউট পরিবর্তন করুন",
-    "tooltip.settings": "সেটিংস, ফন্ট এবং আরও অনেক কিছু",
-    "tooltip.tray": "সিস্টেম ট্রে-তে পাঠান বা বন্ধ করুন",
+    "tooltip.more": "সেটিংস ও অন্যান্য টুল খুলুন",
+    "tooltip.power": "সিস্টেম ট্রে বা অ্যাপ বন্ধের বিকল্প",
     "tooltip.toggle": "ইংরেজি ও বাংলার মধ্যে পরিবর্তন করুন"
   },
   "settings": {
