@@ -415,8 +415,13 @@ LRESULT CALLBACK menu_popup_proc(HWND window, UINT message, WPARAM w_param, LPAR
         return 0;
     }
     case WM_CAPTURECHANGED:
+        state->pressed = -1;
+        return 0;
     case WM_CANCELMODE:
         state->pressed = -1;
+        if (::GetCapture() == window) {
+            ::ReleaseCapture();
+        }
         return 0;
     case WM_KEYDOWN:
         if (w_param == VK_ESCAPE) {
