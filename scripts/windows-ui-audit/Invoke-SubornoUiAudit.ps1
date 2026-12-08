@@ -2255,10 +2255,10 @@ if ($null -ne $topbar) {
     $preexistingOsk = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 200 -PollMs 40 -FallbackRoot $root
     $preexistingOskClosed = $true
     if ($null -ne $preexistingOsk) {
-        $preexistingClose = Try-FindById $preexistingOsk 'element-2'
-        $preexistingClosePattern = if ($null -ne $preexistingClose) { Invoke-Pattern 'TOP-zone.preexisting-osk-close' $preexistingClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'element-2' } else { $null }
+        $preexistingClose = Try-FindById $preexistingOsk 'osk.close'
+        $preexistingClosePattern = if ($null -ne $preexistingClose) { Invoke-Pattern 'TOP-zone.preexisting-osk-close' $preexistingClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'osk.close' } else { $null }
         if ($null -ne $preexistingClosePattern -and $preexistingClosePattern.Success) {
-            $preexistingCloseAction = Try-InvokePattern -Pattern $preexistingClosePattern.Pattern -AutomationId 'element-2' -RuntimeId (Get-RuntimeIdString $preexistingClose) -CurrentPage 'osk'
+            $preexistingCloseAction = Try-InvokePattern -Pattern $preexistingClosePattern.Pattern -AutomationId 'osk.close' -RuntimeId (Get-RuntimeIdString $preexistingClose) -CurrentPage 'osk'
             $preexistingOskClosed = $preexistingCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
         } else {
             $preexistingOskClosed = $false
@@ -2279,11 +2279,11 @@ if ($null -ne $topbar) {
             $oskFromMenu = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
             $oskOpenedFromTopbar = ($null -ne $oskFromMenu)
             if ($oskOpenedFromTopbar) {
-                $oskClose = Try-FindById $oskFromMenu 'element-2'
+                $oskClose = Try-FindById $oskFromMenu 'osk.close'
                 if ($null -ne $oskClose) {
-                    $oskClosePattern = Invoke-Pattern 'TOP-zone.more-osk-close' $oskClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'element-2'
+                    $oskClosePattern = Invoke-Pattern 'TOP-zone.more-osk-close' $oskClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'osk.close'
                     if ($oskClosePattern.Success) {
-                        $oskCloseAction = Try-InvokePattern -Pattern $oskClosePattern.Pattern -AutomationId 'element-2' -RuntimeId (Get-RuntimeIdString $oskClose) -CurrentPage 'osk'
+                        $oskCloseAction = Try-InvokePattern -Pattern $oskClosePattern.Pattern -AutomationId 'osk.close' -RuntimeId (Get-RuntimeIdString $oskClose) -CurrentPage 'osk'
                         $oskClosedFromTopbar = $oskCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
                     }
                 }
