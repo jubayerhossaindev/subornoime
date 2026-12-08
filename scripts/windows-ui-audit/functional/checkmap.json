@@ -48,6 +48,10 @@
     "CHK-action.change-locale-toggle": ["SET-N-CHK-04"],
     "CHK-action.disable-encoding-shortcut": ["SET-N-CHK-05"],
     "CHK-action.disable-encoding-shortcut-toggle": ["SET-N-CHK-05"],
+    "CHK-action.phonetic-correction": ["SET-N-CHK-06"],
+    "CHK-action.phonetic-correction-toggle": ["SET-N-CHK-06"],
+    "CHK-action.typing-style": ["SET-N-CHK-07"],
+    "CHK-action.typing-style-toggle": ["SET-N-CHK-07"],
 
     "DD-action.start-mode": ["SET-G-DD-01"],
     "DD-action.start-mode-options": ["SET-G-DD-01"],
