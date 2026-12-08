@@ -2202,6 +2202,21 @@ if ($null -ne $topbar) {
     }
     Add-Result 'TOP-zone.layout-invoke' 'layout label opens its menu, switches a layout, and restores the original layout' ("before='$($layoutBefore.Name)' selected='$alternateLayoutName' switched=$layoutSelected restored=$layoutRestored") ($layoutSelected -and $layoutRestored)
 
+    # The preceding OSK inventory leaves the window open. Close that instance
+    # first because the topbar's OSK command is intentionally a toggle.
+    $preexistingOsk = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 200 -PollMs 40 -FallbackRoot $root
+    $preexistingOskClosed = $true
+    if ($null -ne $preexistingOsk) {
+        $preexistingClose = Try-FindById $preexistingOsk 'element-2'
+        $preexistingClosePattern = if ($null -ne $preexistingClose) { Invoke-Pattern 'TOP-zone.preexisting-osk-close' $preexistingClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'element-2' } else { $null }
+        if ($null -ne $preexistingClosePattern -and $preexistingClosePattern.Success) {
+            $preexistingCloseAction = Try-InvokePattern -Pattern $preexistingClosePattern.Pattern -AutomationId 'element-2' -RuntimeId (Get-RuntimeIdString $preexistingClose) -CurrentPage 'osk'
+            $preexistingOskClosed = $preexistingCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
+        } else {
+            $preexistingOskClosed = $false
+        }
+    }
+
     # More menu: select the on-screen keyboard entry using real mouse input,
     # verify the OSK window appears, then close the OSK through its UIA action.
     $moreClick = Invoke-MouseClickCenter -Id 'TOP-zone.more' -ContainerWindow $topbar -AutomationId 'zone.wrench' -ProcessId $process.Id
@@ -2227,7 +2242,7 @@ if ($null -ne $topbar) {
             }
         }
     }
-    Add-Result 'TOP-zone.more-invoke' 'More menu opens OSK from the topbar and closes it cleanly' ("menuClick=$moreMenuItemClick oskOpened=$oskOpenedFromTopbar oskClosed=$oskClosedFromTopbar") ($moreClick -eq 'OK' -and $null -ne $moreMenu -and $oskOpenedFromTopbar -and $oskClosedFromTopbar)
+    Add-Result 'TOP-zone.more-invoke' 'More menu opens OSK from the topbar and closes it cleanly' ("priorOskClosed=$preexistingOskClosed menuClick=$moreMenuItemClick oskOpened=$oskOpenedFromTopbar oskClosed=$oskClosedFromTopbar") ($preexistingOskClosed -and $moreClick -eq 'OK' -and $null -ne $moreMenu -and $oskOpenedFromTopbar -and $oskClosedFromTopbar)
 
     # Power menu: use the first item to hide the topbar to the tray, verify
     # it becomes invisible, then use the existing second-instance path to
