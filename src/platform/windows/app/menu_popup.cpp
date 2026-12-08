@@ -52,6 +52,7 @@ struct MenuPopupState : ui_access::ElementSource {
     std::vector<int> item_map;  // element index -> item index (skips separators)
 
     int highlighted = -1;
+    int pressed = -1;
     int result = -1;
     UINT dpi = 96;
     HFONT font = nullptr;
@@ -388,15 +389,35 @@ LRESULT CALLBACK menu_popup_proc(HWND window, UINT message, WPARAM w_param, LPAR
         return 0;
     case WM_LBUTTONDOWN: {
         const int row = hit_item(*state, GET_Y_LPARAM(l_param));
-        if (row >= 0 && state->items[static_cast<std::size_t>(row)].enabled) {
-            state->result = row;
-        }
-        state->dismissed = true;
-        if (state->modeless) {
-            finish_modeless(window, *state);
+        state->pressed =
+            row >= 0 && state->items[static_cast<std::size_t>(row)].enabled ? row : -1;
+        set_highlight(window, *state, state->pressed);
+        if (state->pressed >= 0) {
+            ::SetCapture(window);
         }
         return 0;
     }
+    case WM_LBUTTONUP: {
+        const int pressed_row = state->pressed;
+        const int released_row = hit_item(*state, GET_Y_LPARAM(l_param));
+        state->pressed = -1;
+        if (::GetCapture() == window) {
+            ::ReleaseCapture();
+        }
+        if (pressed_row >= 0 && released_row == pressed_row
+            && state->items[static_cast<std::size_t>(pressed_row)].enabled) {
+            state->result = pressed_row;
+            state->dismissed = true;
+            if (state->modeless) {
+                finish_modeless(window, *state);
+            }
+        }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+    case WM_CANCELMODE:
+        state->pressed = -1;
+        return 0;
     case WM_KEYDOWN:
         if (w_param == VK_ESCAPE) {
             state->dismissed = true;

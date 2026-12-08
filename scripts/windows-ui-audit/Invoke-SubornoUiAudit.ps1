@@ -2156,7 +2156,33 @@ if ($null -ne $topbar) {
     $layoutSelected = $false
     $layoutRestored = $false
     $layoutSelectionClick = 'not attempted'
+    $layoutDragCancelled = $false
     if ($null -ne $alternateLayoutItem) {
+        # A press followed by a release outside the row must not activate it.
+        $cancelItem = Try-FindById $layoutMenu 'menu.item.0'
+        $cancelItemSnapshot = Try-GetElementSnapshot $cancelItem
+        $menuSnapshot = Try-GetElementSnapshot $layoutMenu
+        if ($cancelItemSnapshot.Success -and $menuSnapshot.Success) {
+            $cancelRect = $cancelItemSnapshot.BoundingRectangle
+            $cancelX = [int][math]::Round($cancelRect.X + $cancelRect.Width / 2.0)
+            $cancelY = [int][math]::Round($cancelRect.Y + $cancelRect.Height / 2.0)
+            [void][Suborno.Audit.Native]::SetCursorPos($cancelX, $cancelY)
+            Start-Sleep -Milliseconds 60
+            $cancelDownError = 0
+            $cancelUpError = 0
+            $cancelDownOk = [Suborno.Audit.InputSender]::SendLeftDown([ref]$cancelDownError)
+            Start-Sleep -Milliseconds 70
+            $outsideX = [int][math]::Floor($menuSnapshot.BoundingRectangle.X - 8)
+            $outsideY = [int][math]::Floor($menuSnapshot.BoundingRectangle.Y - 8)
+            [void][Suborno.Audit.Native]::SetCursorPos($outsideX, $outsideY)
+            Start-Sleep -Milliseconds 70
+            $cancelUpOk = [Suborno.Audit.InputSender]::SendLeftUp([ref]$cancelUpError)
+            Start-Sleep -Milliseconds 120
+            $menuStillOpen = $null -ne (Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 200 -PollMs 40 -FallbackRoot $root)
+            $layoutStillSame = (Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')).Name -eq $layoutBefore.Name
+            $layoutDragCancelled = $cancelDownOk -and $cancelUpOk -and $menuStillOpen -and $layoutStillSame
+        }
+        Add-Result 'TOP-zone.layout-drag-cancel' 'pressing a layout item and releasing outside cancels selection while keeping the menu open' ("cancelled=$layoutDragCancelled") $layoutDragCancelled
         $menuItemId = $alternateLayoutItem.Current.AutomationId
         $layoutSelectionClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-select' -ContainerWindow $layoutMenu -AutomationId $menuItemId -ProcessId $process.Id
         if ($layoutSelectionClick -eq 'OK') {

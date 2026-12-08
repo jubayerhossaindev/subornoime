@@ -124,6 +124,7 @@
     "TOP-zone.layout-restore-menu-coords": ["TOP-ZONE-02"],
     "TOP-zone.layout-restore-coords": ["TOP-ZONE-02"],
     "TOP-zone.layout-invoke": ["TOP-ZONE-02"],
+    "TOP-zone.layout-drag-cancel": ["TOP-ZONE-02"],
     "TOP-zone.more-coords": ["TOP-ZONE-03"],
     "TOP-zone.more-osk-coords": ["TOP-ZONE-03"],
     "TOP-zone.more-invoke": ["TOP-ZONE-03"],
