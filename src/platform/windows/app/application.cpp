@@ -712,18 +712,23 @@ struct AboutState final : public ui_access::ElementSource {
         out.rect = RECT{sh(design.left), sh(design.top), sh(design.right), sh(design.bottom)};
         switch (index) {
         case 0:
+            out.automation_id = L"about.updates";
             out.name = ui::text("about.check_for_updates", L"Check for Updates");
             return true;
         case 1:
+            out.automation_id = L"about.documentation";
             out.name = ui::text("about.documentation", L"Documentation");
             return true;
         case 2:
+            out.automation_id = L"about.license";
             out.name = ui::text("about.license", L"License (MIT)");
             return true;
         case 3:
+            out.automation_id = L"about.open_source_notices";
             out.name = ui::text("about.open_source_notices", L"Open Source Notices");
             return true;
         default:
+            out.automation_id = L"about.close";
             out.name = ui::text("common.close", L"Close");
             return true;
         }

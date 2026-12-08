@@ -2046,6 +2046,11 @@ if ($null -ne $about) {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'AboutButtons' -Exception $_.Exception
     }
     Add-Result 'ABT-buttons' '>=5 buttons exposed' ("$btnCount buttons" + $(if ($btnCount -lt 5 -and $script:lastUiaError -ne '') { " ($script:lastUiaError)" } else { '' })) ($btnCount -ge 5) $shotAbout
+
+    $aboutIds = @('about.updates', 'about.documentation', 'about.license', 'about.open_source_notices', 'about.close')
+    $missingAboutIds = @($aboutIds | Where-Object { $null -eq (Try-FindById $about $_) })
+    Add-Result 'ABT-stable-ids' 'all five semantic About AutomationIds are present' ("found=$($aboutIds.Count - $missingAboutIds.Count)/5 missing=$($missingAboutIds -join ',')") ($missingAboutIds.Count -eq 0) $shotAbout
+
     $aboutSnap = Try-GetElementSnapshot $about
     if ($aboutSnap.Success -and $aboutSnap.NativeWindowHandle -ne [IntPtr]::Zero) {
         [void][Suborno.Audit.Native]::SendMessage($aboutSnap.NativeWindowHandle, $wmClose, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -2075,6 +2080,23 @@ if ($null -ne $osk) {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskKeys' -Exception $_.Exception
     }
     Add-Result 'OSK-elements' '36 invokable elements' ("$keyCount buttons" + $(if ($keyCount -lt 36 -and $script:lastUiaError -ne '') { " ($script:lastUiaError)" } else { '' })) ($keyCount -ge 36) $shotOsk
+
+    $oskAutomationIds = @()
+    try {
+        foreach ($button in $keys) {
+            $buttonId = [string]$button.Current.AutomationId
+            if (-not [string]::IsNullOrWhiteSpace($buttonId)) {
+                $oskAutomationIds += $buttonId
+            }
+        }
+    } catch {
+        $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskAutomationIds' -Exception $_.Exception
+    }
+    $uniqueOskIds = @($oskAutomationIds | Sort-Object -Unique)
+    $expectedOskIds = @('osk.mode.english', 'osk.mode.bangla', 'osk.close', 'osk.key.shift', 'osk.key.space', 'osk.key.backspace', 'osk.key.enter', 'osk.key.q')
+    $missingOskIds = @($expectedOskIds | Where-Object { $uniqueOskIds -notcontains $_ })
+    $oskIdsOk = ($keyCount -ge 36) -and ($oskAutomationIds.Count -eq $keyCount) -and ($uniqueOskIds.Count -eq $keyCount) -and ($missingOskIds.Count -eq 0)
+    Add-Result 'OSK-stable-ids' 'every OSK button has one unique stable semantic AutomationId' ("buttons=$keyCount nonEmpty=$($oskAutomationIds.Count) unique=$($uniqueOskIds.Count) missing=$($missingOskIds -join ',')") $oskIdsOk $shotOsk
 } else {
     Add-Result 'OSK-open' 'OSK window opened via WM_COMMAND menu_osk' "NOT OPEN ($script:lastUiaError)" $false
 }

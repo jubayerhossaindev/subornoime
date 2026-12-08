@@ -478,18 +478,21 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     bool element_info(int index, ui_access::ElementInfo& out) const override {
         switch (index) {
         case a11y_mode_english:
+            out.automation_id = L"osk.mode.english";
             out.name = ui::text("osk.mode.english", L"English");
             out.role = ui_access::ElementRole::button;
             out.rect = mode_button_rect(true);
             out.supports_invoke = true;
             return true;
         case a11y_mode_bangla:
+            out.automation_id = L"osk.mode.bangla";
             out.name = ui::text("osk.mode.bangla", L"বাংলা");
             out.role = ui_access::ElementRole::button;
             out.rect = mode_button_rect(false);
             out.supports_invoke = true;
             return true;
         case a11y_close:
+            out.automation_id = L"osk.close";
             out.name = ui::text("common.close", L"Close");
             out.role = ui_access::ElementRole::button;
             out.rect = close_rect();
@@ -511,20 +514,32 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
 
         switch (flat) {
         case special_shift:
+            out.automation_id = L"osk.key.shift";
             out.name = ui::text("osk.key.shift", L"Shift");
             return true;
         case special_space:
+            out.automation_id = L"osk.key.space";
             out.name = ui::text("osk.key.space", L"Space");
             return true;
         case special_backspace:
+            out.automation_id = L"osk.key.backspace";
             out.name = ui::text("osk.key.backspace", L"Backspace");
             return true;
         case special_enter:
+            out.automation_id = L"osk.key.enter";
             out.name = ui::text("osk.key.enter", L"Enter");
             return true;
-        default:
+        default: {
+            const int row = flat / 10;
+            const int column = flat % 10;
+            const wchar_t key = letter_rows[static_cast<std::size_t>(row)]
+                                           [static_cast<std::size_t>(column)]
+                                               .base;
+            out.automation_id = L"osk.key.";
+            out.automation_id.push_back(key);
             out.name = key_label(flat);
             return true;
+        }
         }
     }
 
