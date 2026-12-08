@@ -571,11 +571,18 @@ HWND open_menu_popup(HWND owner,
     }
     // Ownership transfers to menu_popup_proc, which deletes the state on WM_NCDESTROY.
     (void)state.release();
-    ::ShowWindow(window, SW_SHOWNOACTIVATE);
-    ::UpdateWindow(window);
     if (focus_popup && (owner == nullptr || ::GetForegroundWindow() == owner)) {
-        ::SetFocus(window);
+        // This is an interactive menu, not a passive tooltip. Showing it
+        // without activation and then calling SetFocus creates a focus race:
+        // WM_KILLFOCUS can immediately dismiss the popup before its first
+        // pointer event. Activate it first, then assign keyboard focus.
+        ::ShowWindow(window, SW_SHOW);
+        (void)::SetForegroundWindow(window);
+        (void)::SetFocus(window);
+    } else {
+        ::ShowWindow(window, SW_SHOWNOACTIVATE);
     }
+    ::UpdateWindow(window);
     return window;
 }
 
