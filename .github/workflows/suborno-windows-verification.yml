@@ -571,7 +571,19 @@ jobs:
           "UIA audit exit code (failed checks): $code" | Set-Content uia-summary.txt
           if ($code -ne 0) { throw "UIA audit failed with $code failing checks." }
 
-      - name: Upload UIA startup and functional evidence
+      - name: Reconcile UIA results into the traceability matrix
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path -LiteralPath 'uia-results.json' -PathType Leaf)) {
+            Write-Host 'No UIA result envelope exists; matrix reconciliation is not possible.'
+            exit 0
+          }
+          python scripts/layout_verify/merge_audit_results.py --results uia-results.json --map scripts/windows-ui-audit/functional/checkmap.json --label "Windows ${{ github.event.pull_request.number || github.ref_name }}" --counts uia-matrix-counts.json
+          if ($LASTEXITCODE -ne 0) { throw "UIA traceability reconciliation failed with exit code $LASTEXITCODE." }
+
+      - name: Upload UIA startup, functional, and reconciled matrix evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -581,6 +593,8 @@ jobs:
             uia-summary.txt
             uia-binary-evidence.txt
             uia-startup-diagnostics.txt
+            uia-matrix-counts.json
+            docs/reports/UI_FUNCTIONAL_AUDIT_TRACEABILITY_MATRIX.csv
             uia-evidence/
           if-no-files-found: warn
           retention-days: 14
