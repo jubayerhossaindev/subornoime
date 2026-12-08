@@ -1401,6 +1401,10 @@ class Application final : public ui_access::ElementSource {
             return L"clear-learnt";
         case action_ui_language:
             return L"ui-language";
+        case action_phonetic_correction:
+            return L"phonetic-correction";
+        case action_typing_style:
+            return L"typing-style";
         default:
             return L"unknown";
         }
@@ -2113,7 +2117,7 @@ class Application final : public ui_access::ElementSource {
     static constexpr int sidebar_pill_height = 36;
     static constexpr int title_height = 40;
     static constexpr int window_width = 736;
-    static constexpr int window_height = 620;
+    static constexpr int window_height = 700;
 
     struct UiControl {
         CtrlKind kind = CtrlKind::section_label;
@@ -2227,10 +2231,10 @@ class Application final : public ui_access::ElementSource {
     // press/release logic so the geometry is defined exactly once.
 
     RECT save_button_rect() const noexcept {
-        return design_rect(498, 560, 110, 34);
+        return design_rect(498, 640, 110, 34);
     }
     RECT cancel_button_rect() const noexcept {
-        return design_rect(616, 560, 100, 34);
+        return design_rect(616, 640, 100, 34);
     }
 
     // Draws the keyboard focus ring just outside a control's rectangle.
@@ -3788,7 +3792,7 @@ class Application final : public ui_access::ElementSource {
 
         // Content panel outline.
 
-        const RECT panel = design_rect(208, 56, 512, 496);
+        const RECT panel = design_rect(208, 56, 512, 576);
         ui::frame_rounded(device_context, panel, ui::theme_separator(), scaled(8));
 
         // Controls.

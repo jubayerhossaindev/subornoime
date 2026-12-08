@@ -1480,7 +1480,7 @@ $checkboxPages = @(
     @{ Page = 'sidebar.general'; Ids = @('action.remember-layout', 'action.start-with-windows') },
     @{ Page = 'sidebar.interface'; Ids = @('action.show-candidate-window', 'action.next-word-prediction', 'action.candidate-fixed-height', 'action.sliding-effect', 'action.follow-caret', 'action.follow-mouse', 'action.use-os-default-font') },
     @{ Page = 'sidebar.topbar'; Ids = @('action.idle-dimming', 'action.remember-topbar-position') },
-    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut') }
+    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut', 'action.phonetic-correction', 'action.typing-style') }
 )
 foreach ($group in $checkboxPages) {
     if (-not (Select-SettingsPage $settings $group.Page)) {
@@ -1524,6 +1524,22 @@ foreach ($group in $checkboxPages) {
         }
         Add-Result "CHK-$id-toggle" "state changed $before -> opposite" "$before -> $after" $changed
     }
+}
+
+# Last Input controls must remain visible above the fixed Save/Cancel footer.
+# This catches page content that is painted outside the settings surface.
+if (Select-SettingsPage $settings 'sidebar.input') {
+    $phonetic = Try-FindById $settings 'action.phonetic-correction'
+    $typingStyle = Try-FindById $settings 'action.typing-style'
+    $save = Try-FindById $settings 'action.save'
+    $phoneticSnapshot = Try-GetElementSnapshot $phonetic
+    $typingSnapshot = Try-GetElementSnapshot $typingStyle
+    $saveSnapshot = Try-GetElementSnapshot $save
+    $inputBottomVisible = $phoneticSnapshot.Success -and $typingSnapshot.Success -and $saveSnapshot.Success -and (-not $phoneticSnapshot.IsOffscreen) -and (-not $typingSnapshot.IsOffscreen) -and ($typingSnapshot.BoundingRectangle.Bottom -le $saveSnapshot.BoundingRectangle.Top)
+    $inputBottomDetails = "phonetic=$($phoneticSnapshot.Success) typing=$($typingSnapshot.Success) typingBottom=$($typingSnapshot.BoundingRectangle.Bottom) saveTop=$($saveSnapshot.BoundingRectangle.Top)"
+    Add-Result 'INPUT-bottom-controls-visible' 'both trailing Input checkboxes are visible and do not overlap the fixed footer' $inputBottomDetails $inputBottomVisible
+} else {
+    Add-Result 'INPUT-bottom-controls-visible' 'Input page active for trailing control visibility check' $script:lastUiaError $false
 }
 
 # 3) Dropdowns across pages: Assert -> Expand -> Enumerate -> Select option & verify -> Restore -> Collapse
