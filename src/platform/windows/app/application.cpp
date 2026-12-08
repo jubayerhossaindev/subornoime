@@ -3875,7 +3875,8 @@ class Application final : public ui_access::ElementSource {
                 ui::draw_text(device_context,
                               control.description.c_str(),
                               description_rect,
-                              ui::theme_text_inactive());
+                              ui::theme_text_inactive(),
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
             }
             if (message_font_ != nullptr) {
                 ::SelectObject(device_context, message_font_);

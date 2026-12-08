@@ -557,6 +557,14 @@ function Try-GetElementSnapshot {
     }
     try {
         $cur = $El.Current
+        if ($null -eq $cur.NativeWindowHandle) {
+            return [pscustomobject]@{
+                Success  = $false
+                Category = 'ElementUnavailable'
+                Error    = 'The stale UIA fragment no longer exposes its native window handle.'
+            }
+        }
+        $nativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
         return [pscustomobject]@{
             Success            = $true
             Name               = [string]$cur.Name
@@ -566,7 +574,7 @@ function Try-GetElementSnapshot {
             IsEnabled          = [bool]$cur.IsEnabled
             IsOffscreen        = [bool]$cur.IsOffscreen
             ProcessId          = [int]$cur.ProcessId
-            NativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
+            NativeWindowHandle = $nativeWindowHandle
             Category           = ''
             Error              = ''
         }
@@ -2067,6 +2075,47 @@ if ($null -ne $topbar) {
         $el = Try-FindById $topbar $zone
         [void](Assert-Element "TOP-$zone" $el $topbar 'Button')
     }
+
+    # Exercise the mode icon with real desktop mouse input, then restore the
+    # original layout. Element existence alone is not an interaction test.
+    $layoutBefore = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+    $modeClick = Invoke-MouseClickCenter -Id 'TOP-zone.mode' -ContainerWindow $topbar -AutomationId 'zone.mode' -ProcessId $process.Id
+    $modeChanged = $false
+    $modeChangedName = ''
+    if ($modeClick -eq 'OK' -and $layoutBefore.Success) {
+        $modeWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($modeWatch.ElapsedMilliseconds -lt 2500) {
+            $currentLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+            if ($currentLayout.Success -and $currentLayout.Name -ne $layoutBefore.Name) {
+                $modeChanged = $true
+                $modeChangedName = $currentLayout.Name
+                break
+            }
+            Start-Sleep -Milliseconds 50
+        }
+        $modeWatch.Stop()
+    }
+    $modeRestored = $false
+    $restoreDetails = 'not attempted'
+    if ($modeChanged) {
+        $restoreClick = Invoke-MouseClickCenter -Id 'TOP-zone.mode-restore' -ContainerWindow $topbar -AutomationId 'zone.mode' -ProcessId $process.Id
+        if ($restoreClick -eq 'OK') {
+            $restoreWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($restoreWatch.ElapsedMilliseconds -lt 2500) {
+                $restoredLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                if ($restoredLayout.Success -and $restoredLayout.Name -eq $layoutBefore.Name) {
+                    $modeRestored = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            $restoreWatch.Stop()
+            $restoreDetails = "restore=$modeRestored"
+        } else {
+            $restoreDetails = "restore mouse click=$restoreClick"
+        }
+    }
+    Add-Result 'TOP-zone.mode-invoke' 'real mouse click toggles mode and restores original layout' ("before='$($layoutBefore.Name)' changed-to='$modeChangedName' $restoreDetails") ($modeChanged -and $modeRestored)
 } else {
     Add-Result 'TOP-open' 'Topbar window opened via second_instance_show_topbar' "NOT OPEN ($script:lastUiaError)" $false
 }

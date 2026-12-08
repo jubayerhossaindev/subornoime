@@ -22,26 +22,16 @@ namespace {
 
 constexpr wchar_t topbar_class[] = L"SubornoTopbarWindow";
 constexpr UINT idle_timer_id = 1;
-constexpr int design_height = 32;
+constexpr int design_height = 44;
 constexpr int design_radius = ui::metrics::radius_pill;
-// Pill geometry (96-DPI design px): icon 12..28, label from 34; the wrench
-
-// and close zones are anchored to the RIGHT edge so the pill can auto-size
-
-// to its label (long Bangla layout names like "বাংলা (Suborno Classic)" stay visible).
-
-// Zone widths follow the native caption-button convention (46x32 design px
-
-// would be exact; 40 keeps the pill compact while giving the icon-only
-
-// zones a usable hit target per the Fluent 40x40 hit-target guidance).
-
-constexpr int design_min_width = 150;
-constexpr int design_max_width = 360;
-constexpr int design_label_left = 34;
-constexpr int design_label_right_gap = 92;
-constexpr int design_close_span = 40;
-constexpr int design_wrench_span = 84;
+// The 44-DPI-scaled hit area is large enough for reliable pointer interaction.
+// The two right-side actions each receive a 48x44 design-pixel target.
+constexpr int design_min_width = 210;
+constexpr int design_max_width = 420;
+constexpr int design_label_left = 44;
+constexpr int design_label_right_gap = 104;
+constexpr int design_close_span = 48;
+constexpr int design_wrench_span = 96;
 
 // Wrench glyph color comes from the theme token accent_warm (the measured
 
@@ -82,6 +72,8 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
     // 500 ms idle timer skips redundant layered-attribute calls.
 
     int hover_zone = -1;
+    int focused_zone = 3;
+    bool has_keyboard_focus = false;
     bool mouse_tracked = false;
     int current_alpha = -1;
     // Native tooltips for the icon-only zones (the Win32 accessibility
@@ -102,9 +94,9 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
 
     // menu), 1 = wrench (app menu), 2 = close (tray/exit menu), 3 = mode
 
-    // icon (English↔বাংলা toggle). The pill itself is drag/click driven,
+    // icon (English↔বাংলা toggle). The zones support pointer activation,
 
-    // so zones are announced but not keyboard-focusable.
+    // UIA focus, and keyboard navigation while the pill remains draggable.
 
     std::wstring window_name() const override {
         return L"Suborno";
@@ -118,6 +110,8 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
         const int height = ui::scaled(dpi, design_height);
         const int inset = ui::scaled(dpi, 3);
         out.role = ui_access::ElementRole::button;
+        out.focusable = true;
+        out.focused = has_keyboard_focus && focused_zone == index;
         out.supports_invoke = true;
         // The accessible description doubles as the tooltip text: the same
 
@@ -165,11 +159,21 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
     }
 
     int focused_element() const override {
-        return -1;
+        return has_keyboard_focus ? focused_zone : -1;
     }
 
-    bool focus_element(int) override {
-        return false;
+    bool focus_element(int index) override {
+        if (index < 0 || index > 3 || window == nullptr) {
+            return false;
+        }
+        focused_zone = index;
+        if (::GetFocus() != window) {
+            ::SetFocus(window);
+        }
+        has_keyboard_focus = (::GetFocus() == window);
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, this, a11y_alive);
+        return has_keyboard_focus;
     }
 
     bool invoke_element(int index) override {
@@ -478,13 +482,23 @@ void paint(Topbar::TopbarWindowState& window_state, HDC device_context) {
         }
     }
 
+    if (window_state.has_keyboard_focus) {
+        const RECT focus_rect = zone_pill(window_state.focused_zone);
+        if (focus_rect.right > focus_rect.left) {
+            ui::frame_rounded(device_context,
+                              focus_rect,
+                              ui::theme_focus(),
+                              sh(window_state, 5));
+        }
+    }
+
     // Mode icon: accent circle whose glyph shows the CURRENT typing mode —
 
     // "A" for English passthrough, ব for a Bangla layout. Clicking it is the
 
     // one-tap English↔বাংলা toggle (feature F-01 from the UI audit findings).
 
-    const int icon_cx = sh(window_state, 20);
+    const int icon_cx = sh(window_state, design_label_left / 2);
     const int icon_cy = sh(window_state, design_height) / 2;
     const int radius = sh(window_state, 8);
     HBRUSH accent = ::CreateSolidBrush(ui::theme_accent_fill());
@@ -803,28 +817,55 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
     }
     case WM_ERASEBKGND:
         return TRUE;
+    case WM_GETDLGCODE:
+        return DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTCHARS;
+    case WM_SETFOCUS:
+        window_state->has_keyboard_focus = true;
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+        return 0;
+    case WM_KILLFOCUS:
+        window_state->has_keyboard_focus = false;
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+        return 0;
+    case WM_KEYDOWN: {
+        if (w_param == VK_TAB || w_param == VK_LEFT || w_param == VK_UP
+            || w_param == VK_RIGHT || w_param == VK_DOWN) {
+            constexpr int focus_order[4]{3, 0, 1, 2};
+            int position = 0;
+            for (int index = 0; index < 4; ++index) {
+                if (focus_order[index] == window_state->focused_zone) {
+                    position = index;
+                    break;
+                }
+            }
+            const bool backwards =
+                w_param == VK_LEFT || w_param == VK_UP
+                || (w_param == VK_TAB && (::GetKeyState(VK_SHIFT) & 0x8000) != 0);
+            position = (position + (backwards ? 3 : 1)) % 4;
+            window_state->focused_zone = focus_order[position];
+            window_state->has_keyboard_focus = true;
+            ::InvalidateRect(window, nullptr, FALSE);
+            ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+            return 0;
+        }
+        if (w_param == VK_RETURN || w_param == VK_SPACE) {
+            handle_click(*window_state, window_state->focused_zone);
+            return 0;
+        }
+        return ::DefWindowProcW(window, message, w_param, l_param);
+    }
     case WM_LBUTTONDOWN: {
         const POINT point{GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param)};
         const int zone = zone_from_point(*window_state, point.x, point.y);
-        if (zone != window_state->down_zone) {
-            window_state->down_zone = zone;
-            // The pressed face paints as soon as the zone is held down.
-
-            ::InvalidateRect(window, nullptr, FALSE);
-        }
+        window_state->down_zone = zone;
         window_state->drag_start = point;
         window_state->moved_while_down = false;
-        if (window_state->down_zone == 0 || window_state->down_zone == 3) {
-            // Mode zones: distinguish click (toggle / menu) from drag by
-
-            // movement.
-
-            window_state->drag_pending = true;
+        window_state->drag_pending = zone >= 0;
+        if (zone >= 0) {
             ::SetCapture(window);
-        } else if (window_state->down_zone > 0) {
-            // Wrench / close zones open their menus immediately.
-
-            handle_click(*window_state, window_state->down_zone);
+            ::InvalidateRect(window, nullptr, FALSE);
         }
         return 0;
     }
@@ -845,7 +886,8 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
             window_state->hover_zone = hover_zone;
             ::InvalidateRect(window, nullptr, FALSE);
         }
-        if (!window_state->drag_pending) {
+        if (!window_state->drag_pending
+            || (window_state->down_zone != 0 && window_state->down_zone != 3)) {
             return 0;
         }
         if (std::abs(point.x - window_state->drag_start.x)
@@ -853,8 +895,9 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
             > sh(*window_state, 4)) {
             window_state->drag_pending = false;
             window_state->moved_while_down = true;
+            window_state->down_zone = -1;
+            ::InvalidateRect(window, nullptr, FALSE);
             // Hand the rest of the drag to the native move loop.
-
             ::ReleaseCapture();
             ::PostMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(point.x, point.y));
         }
@@ -868,19 +911,29 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
         }
         return 0;
     case WM_LBUTTONUP: {
-        if (window_state->drag_pending) {
-            window_state->drag_pending = false;
+        const int pressed_zone = window_state->down_zone;
+        const int released_zone =
+            zone_from_point(*window_state, GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param));
+        const bool activate = window_state->drag_pending && !window_state->moved_while_down
+                              && pressed_zone >= 0 && released_zone == pressed_zone;
+        window_state->drag_pending = false;
+        window_state->down_zone = -1;
+        if (::GetCapture() == window) {
             ::ReleaseCapture();
-            if (!window_state->moved_while_down) {
-                handle_click(*window_state, window_state->down_zone);
-            }
         }
-        if (window_state->down_zone != -1) {
+        ::InvalidateRect(window, nullptr, FALSE);
+        if (activate) {
+            handle_click(*window_state, pressed_zone);
+        }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        if (window_state->drag_pending || window_state->down_zone != -1) {
+            window_state->drag_pending = false;
             window_state->down_zone = -1;
             ::InvalidateRect(window, nullptr, FALSE);
         }
         return 0;
-    }
     case WM_EXITSIZEMOVE: {
         // Clamp the pill fully into the work area after a drag, then persist
 
