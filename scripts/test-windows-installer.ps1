@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 
+$verificationEvidence = Join-Path $PWD 'verify-evidence'
+New-Item -ItemType Directory -Force -Path $verificationEvidence | Out-Null
+
 $installer = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x64.exe'
 $installerX86 = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x86.exe'
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
@@ -245,7 +248,14 @@ $uninstallLog = Join-Path $PWD 'verify-evidence\uninstall-x64-first.log'
 $uninstall = Start-Process -FilePath $uninstaller `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
-    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). See $uninstallLog."
+    $logTail = if (Test-Path -LiteralPath $uninstallLog -PathType Leaf) {
+        (Get-Content -LiteralPath $uninstallLog -Tail 40) -join [Environment]::NewLine
+    } else {
+        'Inno Setup did not create the requested uninstaller log.'
+    }
+    Write-Host "Uninstaller exit code: $($uninstall.ExitCode)" -ForegroundColor Red
+    Write-Host $logTail -ForegroundColor Yellow
+    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). See $uninstallLog and the windows-msvc-installer-diagnostics artifact."
 }
 
 # This test creates the legacy Program Files\Suborno directory itself before

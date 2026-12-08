@@ -574,13 +574,17 @@ void anchor_for_zone(const Topbar::TopbarWindowState& window_state,
 
 // under the pill; picking a family applies it across the whole app.
 
-void show_font_menu(Topbar::TopbarWindowState& window_state, const POINT& anchor) {
-    if (!window_state.host.fonts || !window_state.host.active_font
-        || !window_state.host.select_font) {
+// All Topbar menus are modeless. A nested GetMessage loop inside the
+// Topbar window procedure blocks the application message pump and makes
+// focus/activation depend on a second, nested modal loop. The popup window
+// already has its own lifetime, UIA provider and close callback, so keep the
+// host message pump as the single owner of interaction.
+void show_font_menu(HWND owner, const Topbar::Host& host, const POINT& anchor) {
+    if (!host.fonts || !host.active_font || !host.select_font) {
         return;
     }
-    const std::vector<std::wstring> fonts = window_state.host.fonts();
-    const std::wstring active = window_state.host.active_font();
+    std::vector<std::wstring> fonts = host.fonts();
+    const std::wstring active = host.active_font();
     std::vector<MenuItem> items;
     items.reserve(fonts.size() + 1);
     {
@@ -601,27 +605,42 @@ void show_font_menu(Topbar::TopbarWindowState& window_state, const POINT& anchor
         }
         items.push_back(std::move(item));
     }
-    const int chosen = show_menu_popup(window_state.window, items, anchor, selected);
-    if (chosen == 0) {
-        window_state.host.select_font(std::wstring());
-    } else if (chosen > 0 && chosen - 1 < static_cast<int>(fonts.size())) {
-        window_state.host.select_font(fonts[static_cast<std::size_t>(chosen - 1)]);
-    }
+    const auto select_font = host.select_font;
+    (void)open_menu_popup(
+        owner,
+        items,
+        anchor,
+        selected,
+        [fonts = std::move(fonts), select_font](int chosen) {
+            if (!select_font) {
+                return;
+            }
+            if (chosen == 0) {
+                select_font(std::wstring());
+            } else if (chosen > 0 && chosen - 1 < static_cast<int>(fonts.size())) {
+                select_font(fonts[static_cast<std::size_t>(chosen - 1)]);
+            }
+        });
 }
 
 void handle_click(Topbar::TopbarWindowState& window_state, int zone) {
+    const HWND owner = window_state.window;
+    const Topbar::Host host = window_state.host;
     POINT anchor{};
     anchor_for_zone(window_state, zone, anchor);
+
     if (zone == 0) {
         std::vector<std::pair<std::string, std::wstring>> layouts;
-        if (window_state.host.layouts != nullptr) {
-            layouts = window_state.host.layouts();
+        if (host.layouts) {
+            layouts = host.layouts();
+        }
+        if (!host.select_layout || layouts.empty()) {
+            return;
         }
         std::vector<MenuItem> items;
         items.reserve(layouts.size());
-        const std::string active = window_state.host.active_layout_id
-                                       ? window_state.host.active_layout_id()
-                                       : std::string();
+        const std::string active = host.active_layout_id ? host.active_layout_id()
+                                                         : std::string();
         int selected = -1;
         for (std::size_t index = 0; index < layouts.size(); ++index) {
             MenuItem item;
@@ -633,38 +652,58 @@ void handle_click(Topbar::TopbarWindowState& window_state, int zone) {
             }
             items.push_back(std::move(item));
         }
-        const int chosen = show_menu_popup(window_state.window, items, anchor, selected);
-        if (chosen >= 0 && chosen < static_cast<int>(layouts.size())) {
-            window_state.host.select_layout(layouts[static_cast<std::size_t>(chosen)].first);
-        }
+        const auto select_layout = host.select_layout;
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            selected,
+            [layouts = std::move(layouts), select_layout](int chosen) {
+                if (select_layout && chosen >= 0 && chosen < static_cast<int>(layouts.size())) {
+                    select_layout(layouts[static_cast<std::size_t>(chosen)].first);
+                }
+            });
     } else if (zone == 1) {
         std::vector<MenuItem> items;
         items.push_back(MenuItem{ui::text("topbar.menu.settings", L"Settings…")});
         items.push_back(MenuItem{ui::text("topbar.menu.osk", L"On-Screen Keyboard…")});
         items.push_back(MenuItem{ui::text("topbar.menu.change_font", L"Change Font…")});
         items.push_back(MenuItem{ui::text("topbar.menu.about", L"About Suborno…")});
-        const int chosen = show_menu_popup(window_state.window, items, anchor, -1);
-        if (chosen == 0 && window_state.host.open_settings != nullptr) {
-            window_state.host.open_settings();
-        } else if (chosen == 1 && window_state.host.open_osk != nullptr) {
-            window_state.host.open_osk();
-        } else if (chosen == 2) {
-            show_font_menu(window_state, anchor);
-        } else if (chosen == 3 && window_state.host.open_about != nullptr) {
-            window_state.host.open_about();
-        }
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            -1,
+            [owner, anchor, host](int chosen) {
+                if (chosen == 0 && host.open_settings) {
+                    host.open_settings();
+                } else if (chosen == 1 && host.open_osk) {
+                    host.open_osk();
+                } else if (chosen == 2) {
+                    show_font_menu(owner, host, anchor);
+                } else if (chosen == 3 && host.open_about) {
+                    host.open_about();
+                }
+            });
     } else if (zone == 2) {
         std::vector<MenuItem> items;
         items.push_back(MenuItem{ui::text("topbar.menu.switch_to_tray", L"System Tray")});
         items.push_back(MenuItem{ui::text("topbar.menu.exit", L"Exit")});
-        const int chosen = show_menu_popup(window_state.window, items, anchor, -1);
-        if (chosen == 0 && window_state.host.switch_to_tray != nullptr) {
-            window_state.host.switch_to_tray();
-        } else if (chosen == 1 && window_state.host.exit_application != nullptr) {
-            window_state.host.exit_application();
-        }
-    } else if (zone == 3 && window_state.host.toggle_english_bangla != nullptr) {
-        window_state.host.toggle_english_bangla();
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            -1,
+            [switch_to_tray = host.switch_to_tray,
+             exit_application = host.exit_application](int chosen) {
+                if (chosen == 0 && switch_to_tray) {
+                    switch_to_tray();
+                } else if (chosen == 1 && exit_application) {
+                    exit_application();
+                }
+            });
+    } else if (zone == 3 && host.toggle_english_bangla) {
+        host.toggle_english_bangla();
     }
 }
 

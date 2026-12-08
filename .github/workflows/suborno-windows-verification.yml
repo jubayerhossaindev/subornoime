@@ -534,7 +534,7 @@ jobs:
   # windows-uia-audit.yml remains the long-term workflow after it is on main.
   windows-uia-diagnostic:
     name: UIA startup diagnostics (real Windows)
-    if: ${{ github.event_name == 'push' && github.ref_name == 'ci/fix-actions-cache-and-workflows' }}
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'ci/fix-actions-cache-and-workflows') }}
     runs-on: windows-2022
     timeout-minutes: 45
     needs: windows-build-verify
