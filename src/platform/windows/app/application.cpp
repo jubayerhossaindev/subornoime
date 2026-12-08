@@ -1815,6 +1815,7 @@ class Application final : public ui_access::ElementSource {
         setup_topbar();
         setup_osk();
         toast_.create(instance_);  // optional UI: failure just means no toasts
+        show_hotkey_conflict_warning();
 
         MSG message{};
         int message_result = 0;
@@ -3403,7 +3404,9 @@ class Application final : public ui_access::ElementSource {
 
         // the toast fires only on the success path (post-save, post-apply).
 
-        if (settings.ui.language != previous_language) {
+        if (layout_hotkey_conflict_ || encoding_hotkey_conflict_) {
+            show_hotkey_conflict_warning();
+        } else if (settings.ui.language != previous_language) {
             show_toast(
                 "toast.language_changed", L"Interface language changed", ToastKind::information);
         } else {
@@ -3613,6 +3616,15 @@ class Application final : public ui_access::ElementSource {
         toast_.show(window_, message.c_str(), kind);
     }
 
+    void show_hotkey_conflict_warning() {
+        if (layout_hotkey_conflict_ || encoding_hotkey_conflict_) {
+            show_toast(
+                "toast.hotkey_conflict",
+                L"Windows could not register one or more keyboard shortcuts. Choose another shortcut in Settings.",
+                ToastKind::warning);
+        }
+    }
+
     // Persists a font picked from the tray menu / topbar menu immediately.
 
     void save_font(const std::wstring& family) {
@@ -3647,6 +3659,7 @@ class Application final : public ui_access::ElementSource {
         if (window_ == nullptr || smoke_test_) {
             return;
         }
+        layout_hotkey_conflict_ = false;
         if (hotkey_registered_) {
             ::UnregisterHotKey(window_, layout_hotkey_id);
             hotkey_registered_ = false;
@@ -3659,7 +3672,8 @@ class Application final : public ui_access::ElementSource {
             ::RegisterHotKey(
                 window_, layout_hotkey_id, binding->modifiers | MOD_NOREPEAT, binding->virtual_key)
             != FALSE;
-        if (!hotkey_registered_) {
+        layout_hotkey_conflict_ = !hotkey_registered_;
+        if (layout_hotkey_conflict_) {
             ::OutputDebugStringW(L"Suborno: layout switching hotkey is already in use.\n");
         }
     }
@@ -3674,6 +3688,7 @@ class Application final : public ui_access::ElementSource {
         if (window_ == nullptr || smoke_test_) {
             return;
         }
+        encoding_hotkey_conflict_ = false;
         if (encoding_hotkey_registered_) {
             ::UnregisterHotKey(window_, encoding_hotkey_id);
             encoding_hotkey_registered_ = false;
@@ -3684,7 +3699,8 @@ class Application final : public ui_access::ElementSource {
         encoding_hotkey_registered_ =
             ::RegisterHotKey(window_, encoding_hotkey_id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'E')
             != FALSE;
-        if (!encoding_hotkey_registered_) {
+        encoding_hotkey_conflict_ = !encoding_hotkey_registered_;
+        if (encoding_hotkey_conflict_) {
             ::OutputDebugStringW(L"Suborno: encoding toggle hotkey is already in use.\n");
         }
     }
@@ -4723,6 +4739,8 @@ class Application final : public ui_access::ElementSource {
     bool startup_enabled_ = false;
     bool tray_added_ = false;
     bool hotkey_registered_ = false;
+    bool layout_hotkey_conflict_ = false;
+    bool encoding_hotkey_conflict_ = false;
     UINT taskbar_created_message_ = 0;
     NOTIFYICONDATAW tray_data_{};
     std::unique_ptr<suborno::core::Engine> engine_;

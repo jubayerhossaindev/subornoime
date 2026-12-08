@@ -146,7 +146,8 @@
     "profile_enabled": "Suborno is enabled in Windows",
     "profile_disabled": "Suborno is disabled in Windows",
     "learnt_cleared": "Learnt words cleared",
-    "language_changed": "Interface language changed"
+    "language_changed": "Interface language changed",
+    "hotkey_conflict": "Windows could not register one or more keyboard shortcuts. Choose another shortcut in Settings."
   },
   "error": {
     "code_line": "Error: {code}",
