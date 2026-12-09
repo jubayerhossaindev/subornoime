@@ -14,15 +14,10 @@
 
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
+#include "suborno/platform/windows/standalone/injection_tags.hpp"
 
 namespace suborno::platform::windows::app {
 namespace {
-
-// Matches the standalone keyboard hook's allow-listed OSK injection tag.
-// The hook treats these SendInput events like real key presses, while still
-// ignoring untagged injected traffic and its own Unicode output.
-constexpr ULONG_PTR osk_injected_key_tag = 0x534F534BUL;
-
 
 constexpr wchar_t osk_window_class[] = L"SubornoOskWindow";
 // 96-DPI design metrics.
@@ -344,26 +339,30 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = 0;
-            inputs[count].ki.dwExtraInfo = osk_injected_key_tag;
+            inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
+                suborno::platform::windows::standalone::osk_injected_key_tag);
             ++count;
         }
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = static_cast<WORD>(::MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC));
-        inputs[count].ki.dwExtraInfo = osk_injected_key_tag;
+        inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
+                suborno::platform::windows::standalone::osk_injected_key_tag);
         ++count;
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = inputs[count - 1].ki.wScan;
         inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
-        inputs[count].ki.dwExtraInfo = osk_injected_key_tag;
+        inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
+                suborno::platform::windows::standalone::osk_injected_key_tag);
         ++count;
         if (shifted && virtual_key != VK_SPACE && virtual_key != VK_BACK
             && virtual_key != VK_RETURN) {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
-            inputs[count].ki.dwExtraInfo = osk_injected_key_tag;
+            inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
+                suborno::platform::windows::standalone::osk_injected_key_tag);
             ++count;
         }
         ::SendInput(static_cast<UINT>(count), inputs, sizeof(INPUT));
