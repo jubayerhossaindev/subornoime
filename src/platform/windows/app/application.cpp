@@ -35,6 +35,7 @@
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -47,7 +48,6 @@ constexpr UINT second_instance_show_topbar = WM_APP + 2;
 constexpr UINT a11y_notify_message = WM_APP + 3;
 constexpr UINT layout_hotkey_id = 1;
 constexpr UINT encoding_hotkey_id = 2;
-constexpr LANGID bengali_bangladesh = MAKELANGID(0x45, 0x02);
 constexpr wchar_t startup_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t startup_value[] = L"Suborno";
 // Real web destinations for the About/menus update + documentation entries.
@@ -128,7 +128,6 @@ enum CtrlAction : int {
     action_follow_caret = 21,
     action_follow_mouse = 22,
     action_switching_mode = 23,
-    action_change_locale = 24,
     action_encoding = 25,
     action_disable_encoding_shortcut = 26,
     action_learning = 27,
@@ -173,16 +172,19 @@ HRESULT profile_enabled(bool& enabled) {
     if (FAILED(result)) {
         return result;
     }
-    BOOL is_enabled = FALSE;
-    result = profiles->IsEnabledLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        &is_enabled);
-    if (SUCCEEDED(result)) {
-        enabled = is_enabled != FALSE;
+    for (const auto& profile : suborno::platform::windows::suborno_layout_profiles()) {
+        BOOL is_enabled = FALSE;
+        result = profiles->IsEnabledLanguageProfile(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            suborno::platform::windows::suborno_profile_language_id,
+            *profile.profile_id,
+            &is_enabled);
+        if (FAILED(result)) {
+            return result;
+        }
+        enabled = enabled || is_enabled != FALSE;
     }
-    return result;
+    return S_OK;
 }
 
 HRESULT set_profile_enabled(bool enabled) {
@@ -191,32 +193,38 @@ HRESULT set_profile_enabled(bool enabled) {
     if (FAILED(result)) {
         return result;
     }
-    return profiles->EnableLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        enabled ? TRUE : FALSE);
+    HRESULT first_failure = S_OK;
+    for (const auto& profile : suborno::platform::windows::suborno_layout_profiles()) {
+        const HRESULT enable_result = profiles->EnableLanguageProfile(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            suborno::platform::windows::suborno_profile_language_id,
+            *profile.profile_id,
+            enabled ? TRUE : FALSE);
+        if (FAILED(enable_result) && SUCCEEDED(first_failure)) {
+            first_failure = enable_result;
+        }
+    }
+    return first_failure;
 }
 
-HRESULT refresh_active_profile() {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-
-    LANGID language = 0;
-    GUID profile = GUID_NULL;
-    result = profiles->GetActiveLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, &language, &profile);
-    if (result == S_FALSE) {
+HRESULT activate_profile_for_layout(std::string_view layout_id) {
+    if (layout_id == "english") {
         return S_OK;
     }
+    const auto* profile =
+        suborno::platform::windows::find_suborno_profile_for_layout(layout_id);
+    if (profile == nullptr) {
+        return E_INVALIDARG;
+    }
+    wil::com_ptr<ITfInputProcessorProfiles> profiles;
+    const HRESULT result = get_profiles(profiles);
     if (FAILED(result)) {
         return result;
     }
     return profiles->ActivateLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, language, profile);
+        suborno::platform::windows::CLSID_SubornoTextService,
+        suborno::platform::windows::suborno_profile_language_id,
+        *profile->profile_id);
 }
 
 HRESULT executable_path(std::wstring& path) {
@@ -1389,8 +1397,6 @@ class Application final : public ui_access::ElementSource {
             return L"follow-mouse";
         case action_switching_mode:
             return L"switching-mode";
-        case action_change_locale:
-            return L"change-locale";
         case action_encoding:
             return L"encoding";
         case action_disable_encoding_shortcut:
@@ -2584,9 +2590,9 @@ class Application final : public ui_access::ElementSource {
         }
         input.push_back(
             make_section(408,
-                         ui::text("settings.section.encoding", L"Encoding & Locale"),
+                         ui::text("settings.section.encoding", L"Encoding"),
                          ui::text("settings.hint.encoding",
-                                  L"Output encoding, and the Windows input language.")));
+                                  L"Output encoding for Bangla typing.")));
         {
             UiControl dropdown = make_dropdown(action_encoding, 434, 300);
             dropdown.dropdown_items = {
@@ -2597,33 +2603,26 @@ class Application final : public ui_access::ElementSource {
             input.push_back(std::move(dropdown));
         }
         input.push_back(
-            make_checkbox(action_change_locale,
-                          480,
-                          420,
-                          ui::text("settings.input.change_locale_to_bn_bd_when_layout_not_english",
-                                   L"Switch input language to bn-BD for Bangla layouts"),
-                          staged_.input.change_locale_to_bn_bd_when_layout_not_english));
-        input.push_back(
             make_checkbox(action_disable_encoding_shortcut,
-                          508,
+                          480,
                           420,
                           ui::text("settings.input.disable_encoding_shortcut",
                                    L"Disable the encoding toggle shortcut (Ctrl+Alt+E)"),
                           staged_.input.disable_encoding_shortcut));
         input.push_back(make_section(
-            536,
+            508,
             ui::text("settings.section.compatibility", L"legacy reference IME Compatibility"),
             ui::text("settings.hint.compatibility",
                      L"Typing behaviour shared with the legacy reference IME keyboard.")));
         input.push_back(make_checkbox(
             action_phonetic_correction,
-            562,
+            534,
             420,
             ui::text("settings.input.phonetic_correction", L"Phonetic Auto Correction"),
             staged_.phonetic_correction));
         input.push_back(make_checkbox(
             action_typing_style,
-            590,
+            562,
             420,
             ui::text("settings.input.traditional_typing_style", L"Traditional Typing Style"),
             staged_.typing_style == "traditional"));
@@ -2727,9 +2726,6 @@ class Application final : public ui_access::ElementSource {
             break;
         case action_follow_mouse:
             staged_.ui.follow_mouse_pointer_if_caret_tracking_fails = control.checked;
-            break;
-        case action_change_locale:
-            staged_.input.change_locale_to_bn_bd_when_layout_not_english = control.checked;
             break;
         case action_disable_encoding_shortcut:
             staged_.input.disable_encoding_shortcut = control.checked;
@@ -3361,7 +3357,7 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = refresh_active_profile();
+        const HRESULT refresh_result = activate_profile_for_layout(engine_->settings().active_layout_id);
         if (FAILED(refresh_result)) {
             show_error(
                 window_,
@@ -4062,7 +4058,7 @@ class Application final : public ui_access::ElementSource {
                        E_FAIL);
             return;
         }
-        const HRESULT refresh_result = refresh_active_profile();
+        const HRESULT refresh_result = activate_profile_for_layout(engine_->settings().active_layout_id);
         if (FAILED(refresh_result)) {
             show_error(window_,
                        ui::text("error.profile_refresh_after_layout",
