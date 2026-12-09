@@ -97,7 +97,6 @@ add_executable(suborno_app WIN32
     app/toast_window.cpp
     app/topbar.cpp
     app/ui_accessibility.cpp
-    tsf/guids.cpp
 )
 set_target_properties(suborno_app PROPERTIES OUTPUT_NAME "Suborno")
 target_include_directories(suborno_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
