@@ -227,7 +227,7 @@ jobs:
             packaging/windows/Output/Suborno-Setup-x64.exe
             packaging/windows/Output/Suborno-Setup-x64.exe.sha256
             build/windows-msvc/Release/Suborno.exe
-            build/windows-msvc/Release/suborno_windows_tsf.dll
+            build/windows-msvc/Release/SubornoStandalone.exe
             THIRD_PARTY_NOTICES.md
           if-no-files-found: error
           retention-days: 14
