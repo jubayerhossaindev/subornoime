@@ -152,6 +152,10 @@ Filename: "{app}\SubornoStandalone.exe"; Description: "Launch Suborno (no Bengal
 
 [Code]
 
+var
+  PreviousStartupEnabled: Boolean;
+  PreviousStartupCommand: String;
+
 function ExtractUninstallerPath(const CommandLine: String): String;
 var
   QuotePosition: Integer;
@@ -184,6 +188,26 @@ var
   ResultCode: Integer;
 begin
   Result := '';
+
+  // Preserve an existing sign-in preference before the previous installer
+  // is removed. The old command may point at Suborno.exe or the earlier
+  // SubornoStandalone.exe per-user helper; the new package always targets
+  // the installed standalone host.
+  PreviousStartupCommand := '';
+  PreviousStartupEnabled := RegQueryStringValue(
+    HKEY_CURRENT_USER,
+    'Software\Microsoft\Windows\CurrentVersion\Run',
+    'Suborno',
+    PreviousStartupCommand
+  );
+  if not PreviousStartupEnabled then begin
+    PreviousStartupEnabled := RegQueryStringValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone',
+      PreviousStartupCommand
+    );
+  end;
 
   PreviousUninstallerKey :=
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' +
@@ -230,6 +254,26 @@ begin
 
     Result :=
       'The previous Suborno installation could not be removed for upgrade.';
+  end;
+end;
+
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  StandalonePath: String;
+begin
+  if (CurStep = ssPostInstall) and PreviousStartupEnabled then begin
+    StandalonePath := ExpandConstant('{app}\SubornoStandalone.exe');
+    if not RegWriteStringValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'Suborno',
+      '"' + StandalonePath + '"'
+    ) then begin
+      RaiseException(
+        'Suborno could not preserve the Start with Windows preference for its standalone typing host.'
+      );
+    end;
   end;
 end;
 
@@ -320,6 +364,21 @@ begin
 
         RaiseException(
           'Unable to remove the Suborno sign-in launch preference.'
+        );
+      end;
+
+      // Remove the legacy standalone helper's old auto-start value too.
+      if RegValueExists(
+        HKEY_CURRENT_USER,
+        'Software\Microsoft\Windows\CurrentVersion\Run',
+        'SubornoStandalone'
+      ) and not RegDeleteValue(
+        HKEY_CURRENT_USER,
+        'Software\Microsoft\Windows\CurrentVersion\Run',
+        'SubornoStandalone'
+      ) then begin
+        RaiseException(
+          'Unable to remove the legacy SubornoStandalone sign-in launch preference.'
         );
       end;
 
