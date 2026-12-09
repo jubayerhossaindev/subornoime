@@ -98,8 +98,8 @@ The application is named **Suborno**. The repository and technical project ident
       <p>The candidate-list window and dictionary-backed prediction remain in the legacy TSF adapter; they are not part of the standalone production typing UI. Standalone mode currently commits the primary engine result.</p>
     </td>
     <td>
-      <h3>🌐 Encoding, locale, themes and learning</h3>
-      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
+      <h3>🎨 Themes, settings and learning</h3>
+      <p>Suborno Dark/Light themes, persistent layout preferences, dictionary learning, per-window layout memory, and Clear-Learnt-Words. The standalone production host commits Unicode text; legacy TSF-only ANSI encoding and candidate-list options are not available in standalone mode.</p>
     </td>
   </tr>
 </table>
