@@ -123,7 +123,6 @@ enum CtrlAction : int {
     action_follow_caret = 21,
     action_follow_mouse = 22,
     action_switching_mode = 23,
-    action_change_locale = 24,
     action_encoding = 25,
     action_disable_encoding_shortcut = 26,
     action_learning = 27,
@@ -1337,8 +1336,6 @@ class Application final : public ui_access::ElementSource {
             return L"follow-mouse";
         case action_switching_mode:
             return L"switching-mode";
-        case action_change_locale:
-            return L"change-locale";
         case action_encoding:
             return L"encoding";
         case action_disable_encoding_shortcut:
@@ -2550,13 +2547,6 @@ class Application final : public ui_access::ElementSource {
             input.push_back(std::move(dropdown));
         }
         input.push_back(
-            make_checkbox(action_change_locale,
-                          480,
-                          420,
-                          ui::text("settings.input.change_locale_to_bn_bd_when_layout_not_english",
-                                   L"Switch input language to bn-BD for Bangla layouts"),
-                          staged_.input.change_locale_to_bn_bd_when_layout_not_english));
-        input.push_back(
             make_checkbox(action_disable_encoding_shortcut,
                           508,
                           420,
@@ -2680,9 +2670,6 @@ class Application final : public ui_access::ElementSource {
             break;
         case action_follow_mouse:
             staged_.ui.follow_mouse_pointer_if_caret_tracking_fails = control.checked;
-            break;
-        case action_change_locale:
-            staged_.input.change_locale_to_bn_bd_when_layout_not_english = control.checked;
             break;
         case action_disable_encoding_shortcut:
             staged_.input.disable_encoding_shortcut = control.checked;
