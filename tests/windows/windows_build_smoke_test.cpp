@@ -328,6 +328,15 @@ TEST(WindowsTsfContractTest, RegistersAllLayoutProfilesUnderEnglishUs) {
                           S_OK);
                 EXPECT_NE(enabled, FALSE);
             }
+
+            // The legacy language-specific Bengali profile must not remain
+            // registered. Suborno now groups all profiles under English (US).
+            wil::unique_bstr legacy_bengali_description;
+            EXPECT_TRUE(FAILED(profiles->GetLanguageProfileDescription(
+                suborno::platform::windows::CLSID_SubornoTextService,
+                MAKELANGID(0x45, 0x02),
+                suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_PHONETIC,
+                legacy_bengali_description.put())));
         }
     }
 
