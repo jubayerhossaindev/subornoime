@@ -274,6 +274,22 @@ begin
         'Suborno could not preserve the Start with Windows preference for its standalone typing host.'
       );
     end;
+
+    // Retire the old per-user helper's Run value so Windows cannot launch
+    // both the former LocalAppData host and this Program Files installation.
+    if RegValueExists(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone'
+    ) and not RegDeleteValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone'
+    ) then begin
+      RaiseException(
+        'Suborno could not remove the legacy standalone sign-in launch preference.'
+      );
+    end;
   end;
 end;
 
