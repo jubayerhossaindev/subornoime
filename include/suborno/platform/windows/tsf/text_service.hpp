@@ -26,7 +26,8 @@ class SubornoTextService final : public ITfTextInputProcessor,
                                  public ITfCompositionSink,
                                  public ITfTextEditSink,
                                  public ITfThreadFocusSink,
-                                 public ITfDisplayAttributeProvider {
+                                 public ITfDisplayAttributeProvider,
+                                 public ITfActiveLanguageProfileNotifySink {
   public:
     // IUnknown
     STDMETHOD(QueryInterface)(REFIID riid, void** ppvObj) override;
@@ -139,10 +140,9 @@ class SubornoTextService final : public ITfTextInputProcessor,
     std::wstring _CommittedTextToUtf16(const std::string& text_utf8) const;
     // Learning + next-word prediction bookkeeping for a committed word.
     void _RecordCommit(const std::string& text_utf8);
-    // Reflects the active layout into the Windows input indicator: the
-    // keyboard open/close compartment (open = Bangla composing, closed =
-    // English direct typing) and, when the bn-BD locale option is enabled,
-    // a best-effort reactivation of the bn-BD language profile on this thread.
+    // Reflects the active layout into the Windows input indicator. Layout
+    // profiles are hosted under English (US), so changing layouts never
+    // changes the Windows input language or requires a Bengali language pack.
     void _UpdateInputIndicators();
 
     // ---- legacy reference IME parity: the four V16-audit-gap behaviours ----
