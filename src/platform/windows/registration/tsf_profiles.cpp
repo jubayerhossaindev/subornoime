@@ -46,7 +46,7 @@ HRESULT register_required_categories(REFCLSID class_id) {
     }
 
     // Advertise only capabilities that SubornoTextService actually implements.
-    constexpr std::array<GUID, 4> required_categories{
+    const std::array<GUID, 4> required_categories{
         GUID_TFCAT_TIP_KEYBOARD,
         GUID_TFCAT_TIPCAP_UIELEMENTENABLED,
         GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER,
