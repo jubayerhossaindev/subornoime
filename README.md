@@ -218,13 +218,11 @@ cmake --build --preset windows-msvc-release --target suborno_app suborno_windows
 cmake --build --preset windows-msvc-release --target suborno_run_tests
 ```
 
-Deep research and architecture decision:
-[docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md](docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md)
-· Usage guide:
-[docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md](docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md)
-· Font bundling:
-[docs/zero-dependency/FONT_BUNDLING_BANGLA.md](docs/zero-dependency/FONT_BUNDLING_BANGLA.md)
-· Runbook: [RUN_GUIDE_ZERO_DEP.md](RUN_GUIDE_ZERO_DEP.md)
+Historical optional standalone experiments (not the production typing path):
+[zero-dependency research](docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md) ·
+[standalone guide](docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md) ·
+[font bundling notes](docs/zero-dependency/FONT_BUNDLING_BANGLA.md) ·
+[standalone runbook](RUN_GUIDE_ZERO_DEP.md)
 
 ## 🧪 Tests and verification
 
