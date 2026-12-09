@@ -14,6 +14,7 @@
 #include "suborno/platform/windows/app_paths.hpp"
 #include "suborno/platform/windows/tsf/candidate_list_ui_element.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
 extern "C" __control_entrypoint(DllExport) HRESULT WINAPI DllCanUnloadNow();
 extern "C" _Check_return_ HRESULT WINAPI DllGetClassObject(_In_ REFCLSID class_id,
                                                            _In_ REFIID interface_id,
@@ -276,7 +277,7 @@ TEST(WindowsTsfContractTest, RejectsUnknownClassesAndBalancesServerLocks) {
     EXPECT_EQ(factory->LockServer(FALSE), E_UNEXPECTED);
 }
 
-TEST(WindowsTsfContractTest, RegistersAndUnregistersTheLanguageProfile) {
+TEST(WindowsTsfContractTest, RegistersAllLayoutProfilesUnderEnglishUs) {
     if (!is_process_elevated()) {
         GTEST_SKIP() << "This test performs real Windows COM/TSF registration. "
                         "Run the test from an elevated terminal to exercise registration.";
@@ -292,30 +293,33 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheLanguageProfile) {
     if (SUCCEEDED(registered)) {
         wil::com_ptr<ITfInputProcessorProfiles> profiles;
         const HRESULT profiles_result = ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                                                           nullptr,
-                                                           CLSCTX_INPROC_SERVER,
-                                                           IID_PPV_ARGS(profiles.put()));
+                                                            nullptr,
+                                                            CLSCTX_INPROC_SERVER,
+                                                            IID_PPV_ARGS(profiles.put()));
         EXPECT_EQ(profiles_result, S_OK);
         if (SUCCEEDED(profiles_result)) {
-            wil::unique_bstr description;
-            const HRESULT description_result = profiles->GetLanguageProfileDescription(
-                suborno::platform::windows::CLSID_SubornoTextService,
-                MAKELANGID(0x45, 0x02),
-                suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-                description.put());
-            EXPECT_EQ(description_result, S_OK);
-            if (SUCCEEDED(description_result) && description.get() != nullptr) {
-                EXPECT_STREQ(description.get(), L"Suborno (Bengali, Bangladesh)");
+            for (const auto& profile : suborno::platform::windows::suborno_layout_profiles()) {
+                wil::unique_bstr description;
+                const HRESULT description_result = profiles->GetLanguageProfileDescription(
+                    suborno::platform::windows::CLSID_SubornoTextService,
+                    suborno::platform::windows::suborno_profile_language_id,
+                    *profile.profile_id,
+                    description.put());
+                EXPECT_EQ(description_result, S_OK);
+                if (SUCCEEDED(description_result) && description.get() != nullptr) {
+                    EXPECT_EQ(std::wstring(description.get()), std::wstring(profile.description));
+                } else {
+                    ADD_FAILURE() << "A registered Suborno layout profile has no description.";
+                }
+
                 BOOL enabled = FALSE;
                 EXPECT_EQ(profiles->IsEnabledLanguageProfile(
                               suborno::platform::windows::CLSID_SubornoTextService,
-                              MAKELANGID(0x45, 0x02),
-                              suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
+                              suborno::platform::windows::suborno_profile_language_id,
+                              *profile.profile_id,
                               &enabled),
                           S_OK);
                 EXPECT_NE(enabled, FALSE);
-            } else {
-                ADD_FAILURE() << "The registered language profile has no description.";
             }
         }
     }
