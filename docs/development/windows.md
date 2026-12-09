@@ -74,7 +74,9 @@ The Windows production compiler is required to be MSVC v143.
    is `আমি `. Verify English/Bangla switching with **Ctrl+Alt+B**.
 4. Open the standalone tray menu and choose Settings to launch
    `Suborno.exe`. Change the layout, save, and verify that the standalone
-   host reloads the shared settings when the foreground window changes.
+   host reloads the shared settings when the foreground window changes. Open
+   the on-screen keyboard and type a word; its tagged key events must follow
+   the same standalone composition and commit path as physical keys.
 5. Repeat live typing checks in Word, Chrome, Edge, Firefox, and VS Code.
    Exercise Backspace, Enter, punctuation, digits, mixed English/Bangla,
    layout changes, and repeated application focus changes.
