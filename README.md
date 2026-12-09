@@ -95,7 +95,7 @@ The application is named **Suborno**. The repository and technical project ident
   <tr>
     <td>
       <h3>🎯 Candidate window controls</h3>
-      <p>Show/hide, vertical list or horizontal row, fixed five-row paging or auto height, sliding effect, caret/mouse positioning — plus dictionary-backed next-word prediction from a bigram transition model.</p>
+      <p>The candidate-list window and dictionary-backed prediction remain in the legacy TSF adapter; they are not part of the standalone production typing UI. Standalone mode currently commits the primary engine result.</p>
     </td>
     <td>
       <h3>🌐 Encoding, locale, themes and learning</h3>
@@ -255,7 +255,7 @@ Automated tests cover areas including:
 - Bengali Unicode validation, normalization, and grapheme handling
 - Dictionary, settings, and persistence behavior
 - Portable engine and integration contracts
-- Windows executable startup, standalone hook initialization, and installer lifecycle contracts; the legacy TSF adapter remains separately contract-tested where enabled
+- Windows executable startup, standalone hook initialization, and installer lifecycle contracts; legacy TSF COM contracts remain separately tested where enabled
 
 **What still needs hands-on verification:** live Ctrl+Alt+B typing through the standalone host in Notepad, Word, and browsers; compatibility with elevated, UWP, and RAW INPUT applications; and installation/uninstallation on clean Windows 10/11 machines. Passing a build or a non-interactive test does not prove those scenarios work.
 
