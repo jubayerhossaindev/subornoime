@@ -236,7 +236,7 @@ void open_settings_app() {
     if (!std::filesystem::exists(settings_exe)) {
         ::MessageBoxW(nullptr,
                       L"SubornoStandalone.exe-র পাশে Suborno.exe পাওয়া যায়নি। "
-                      L"TSF IME ইনস্টল থাকলে সেটিংস অ্যাপ এখানে থাকবে।",
+                      L"সম্পূর্ণ Suborno প্যাকেজ ইনস্টল করুন, যাতে Settings খুলতে পারেন।",
                       L"Suborno Standalone",
                       MB_OK | MB_ICONINFORMATION);
         return;
