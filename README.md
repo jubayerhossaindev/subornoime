@@ -218,8 +218,10 @@ reloads shared settings when the foreground application changes.
 Standalone mode has the limitations of a low-level keyboard hook and Unicode
 injection: elevated applications are subject to UIPI, some RAW INPUT games may
 ignore injected text, and some UWP/terminal applications may expose limited
-caret information. The standalone preview currently commits the primary
-engine result and does not provide the legacy TSF candidate-selection list.
+caret information. The Settings application's on-screen keyboard sends explicitly tagged key
+events through the standalone hook, so OSK typing uses the same engine path.
+The standalone preview currently commits the primary engine result and does
+not provide the legacy TSF candidate-selection list.
 The legacy TSF adapter remains in the source tree but is not shipped or
 registered by the production installer.
 
