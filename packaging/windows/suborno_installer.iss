@@ -49,7 +49,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 UninstallDisplayName={#MyAppName}
-UninstallDisplayIcon={app}\Suborno.exe
+UninstallDisplayIcon={app}\SubornoStandalone.exe
 OutputDir=Output
 OutputBaseFilename={#MyOutputName}
 SetupIconFile={#MyBuildDir}\suborno.ico
@@ -79,13 +79,15 @@ WizardStyle=modern
 Uninstallable=yes
 UsePreviousAppDir=no
 CloseApplications=yes
-AppMutex=Local\Suborno.Desktop.Application
+AppMutex=Local\Suborno.Standalone.SingleInstance
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#MyBuildDir}\Release\Suborno.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\Release\SubornoStandalone.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\assets\fonts\*"; DestDir: "{commonappdata}\Suborno\assets\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; The About dialog opens LICENSE and THIRD_PARTY_NOTICES.md from the
 ; installation directory, and Documentation points at the README on the web;
@@ -98,7 +100,6 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; files only ENABLES the Bangla UI — it can never break the English one.
 Source: "..\..\data\i18n\en\ui.json"; DestDir: "{app}\data\i18n\en"; Flags: ignoreversion
 Source: "..\..\data\i18n\bn\ui.json"; DestDir: "{app}\data\i18n\bn"; Flags: ignoreversion
-Source: "{#MyBuildDir}\Release\suborno_windows_tsf.dll"; DestDir: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Flags: ignoreversion
 ; legacy reference IME compatibility data: the phonetic autocorrect dictionary and the
 ; Khipro mim layout specification. The engines load them from the shared
 ; data tree first (then the per-user override paths, then these bundled
@@ -122,9 +123,6 @@ Name: "{commonappdata}\Suborno\assets\layout-icons"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons\layouts"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\dictionaries"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\layouts"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Permissions: users-readexec
 
 [InstallDelete]
 Type: files; Name: "{app}\suborno_windows_tsf.dll"
@@ -141,18 +139,12 @@ Type: files; Name: "{app}\ucrtbase.dll"
 Type: files; Name: "{app}\api-ms-win-crt-*.dll"
 
 [Icons]
-Name: "{group}\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"
-Name: "{autodesktop}\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"; Tasks: desktopicon
-Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"; Tasks: quicklaunchicon
+Name: "{group}\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"
+Name: "{autodesktop}\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"; Tasks: desktopicon
+Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"; Tasks: quicklaunchicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
-[UninstallRun]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterSubornoTsf"
-
 [UninstallDelete]
-Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"
-Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf"
-Type: dirifempty; Name: "{commonappdata}\Suborno\components"
 
 [Run]
 ; runasoriginaluser: launch the app in the ORIGINAL (usually non-elevated)
@@ -160,7 +152,7 @@ Type: dirifempty; Name: "{commonappdata}\Suborno\components"
 ; then creates the settings tree under the actual end user's profile — with
 ; separate admin credentials this is a DIFFERENT account than the installer's
 ; — and never inside an administrator's profile.
-Filename: "{app}\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait runasoriginaluser skipifsilent
+Filename: "{app}\SubornoStandalone.exe"; Description: "Launch Suborno (no Bengali language pack)"; Flags: postinstall nowait runasoriginaluser skipifsilent
 
 [Code]
 
@@ -320,93 +312,6 @@ begin
      (Result[Length(Result)] = '"') then begin
 
     Result := Copy(Result, 2, Length(Result) - 2);
-  end;
-end;
-
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ResultCode: Integer;
-  ExistingDll: String;
-  SharedDll: String;
-  RegisteredDll: String;
-begin
-
-  if CurStep = ssInstall then begin
-
-    ExistingDll :=
-      ExpandConstant('{app}\suborno_windows_tsf.dll');
-
-    SharedDll :=
-      ExpandConstant(
-        '{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll'
-      );
-
-    if RegQueryStringValue(
-      {#MyClassesRegistryRoot},
-      'CLSID\{E1CC38E7-F986-4371-BA1D-A527CA600677}\InprocServer32',
-      '',
-      RegisteredDll
-    ) then begin
-
-      RegisteredDll :=
-        StripSurroundingQuotes(RegisteredDll);
-
-      if CompareText(RegisteredDll, ExistingDll) = 0 then begin
-
-        if not Exec(
-          ExpandConstant('{sys}\regsvr32.exe'),
-          '/s /u "' + ExistingDll + '"',
-          '',
-          SW_HIDE,
-          ewWaitUntilTerminated,
-          ResultCode
-        ) or (ResultCode <> 0) then begin
-
-          RaiseException(
-            'Unable to unregister the previous Suborno TSF input service.'
-          );
-        end;
-
-      end else if CompareText(RegisteredDll, SharedDll) = 0 then begin
-
-        if not Exec(
-          ExpandConstant('{sys}\regsvr32.exe'),
-          '/s /u "' + SharedDll + '"',
-          '',
-          SW_HIDE,
-          ewWaitUntilTerminated,
-          ResultCode
-        ) or (ResultCode <> 0) then begin
-
-          RaiseException(
-            'Unable to unregister the existing Suborno TSF input service.'
-          );
-        end;
-      end;
-    end;
-  end;
-
-
-  if CurStep = ssPostInstall then begin
-
-    if not Exec(
-      ExpandConstant('{sys}\regsvr32.exe'),
-      '/s "' +
-      ExpandConstant(
-        '{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll'
-      ) +
-      '"',
-      '',
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode
-    ) or (ResultCode <> 0) then begin
-
-      RaiseException(
-        'Unable to register the Suborno TSF input service.'
-      );
-    end;
   end;
 end;
 
