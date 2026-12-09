@@ -118,6 +118,14 @@ function Assert-StandalonePayload {
     Assert-Shortcut -Path (Join-Path $quickLaunchDirectory 'Suborno.lnk') -ExpectedTarget $standalone
 }
 
+function Assert-StandaloneStartupRegistration {
+    $registered = (Get-ItemProperty -Path $startupKey -Name 'Suborno' -ErrorAction Stop).Suborno
+    $expected = '"' + (Join-Path $installDirectory 'SubornoStandalone.exe') + '"'
+    if ($registered -cne $expected) {
+        throw "Start with Windows was not migrated to the standalone host. Actual: $registered; expected: $expected"
+    }
+}
+
 function Invoke-StartupSmokeTest {
     param([Parameter(Mandatory = $true)][string]$Executable)
     $process = Start-Process -FilePath $Executable -ArgumentList '--smoke-test' -Wait -PassThru
@@ -126,8 +134,16 @@ function Invoke-StartupSmokeTest {
     }
 }
 
+# Simulate an existing TSF-era installation that had Start with Windows
+# enabled. The standalone installer must preserve the preference but retarget
+# it from Suborno.exe to SubornoStandalone.exe.
+New-Item -Path $startupKey -Force | Out-Null
+$legacyStartupCommand = '"' + (Join-Path $installDirectory 'Suborno.exe') + '" --startup'
+Set-ItemProperty -Path $startupKey -Name 'Suborno' -Value $legacyStartupCommand
+
 Invoke-SubornoSetup
 Assert-StandalonePayload
+Assert-StandaloneStartupRegistration
 
 $standalone = Join-Path $installDirectory 'SubornoStandalone.exe'
 $settingsApp = Join-Path $installDirectory 'Suborno.exe'
@@ -137,10 +153,8 @@ Invoke-StartupSmokeTest -Executable $standalone
 # Reinstall over the existing version to exercise the actual upgrade path.
 Invoke-SubornoSetup
 Assert-StandalonePayload
+Assert-StandaloneStartupRegistration
 
-# The Settings app stores the standalone host as the sign-in command.
-New-Item -Path $startupKey -Force | Out-Null
-Set-ItemProperty -Path $startupKey -Name 'Suborno' -Value ('"' + $standalone + '"')
 $uninstaller = @(Get-ChildItem -LiteralPath $installDirectory -Force -File | Where-Object { $_.Name -match '^unins\d{3}\.exe$' })
 if ($uninstaller.Count -ne 1) {
     throw "Expected one Suborno uninstaller; found $($uninstaller.Count)."
