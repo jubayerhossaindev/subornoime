@@ -58,14 +58,11 @@ VersionInfoDescription=Suborno Windows Application Setup
 VersionInfoProductName=Suborno
 VersionInfoCompany={#MyAppPublisher}
 LicenseFile=..\..\THIRD_PARTY_NOTICES.md
-; Per-machine installation is REQUIRED: the TSF text service is registered
-; machine-wide (regsvr32 into HKCR, {commonappdata} shared tree), which only
-; an elevated installation can do. User settings stay strictly per-user —
-; the application writes only under the running user's RoamingAppData
-; (SHGetKnownFolderPath FOLDERID_RoamingAppData), never a shared or
-; installer-context location. Inno's "per-user areas used with admin"
-; warning refers to the per-user Quick Launch icon below; it affects only
-; the installing user's own shortcuts, which is the intended behavior.
+; The production typing path is the standalone keyboard-hook host. It does
+; not register a TSF language profile, does not modify Windows input languages,
+; and does not require the Bengali language pack or Win+Space. Administrator
+; rights are retained only for the existing per-machine Program Files and
+; ProgramData resource locations; user settings remain in the user's profile.
 PrivilegesRequired=admin
 ArchitecturesAllowed={#MyArchitecturesAllowed}
 
@@ -303,19 +300,6 @@ begin
 end;
 
 
-function StripSurroundingQuotes(const Value: String): String;
-begin
-  Result := Trim(Value);
-
-  if (Length(Result) >= 2) and
-     (Result[1] = '"') and
-     (Result[Length(Result)] = '"') then begin
-
-    Result := Copy(Result, 2, Length(Result) - 2);
-  end;
-end;
-
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   SharedDirectory: String;
@@ -350,7 +334,6 @@ begin
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets\fonts');
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets\themes');
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets');
-      RemoveDirectoryIfEmpty(SharedDirectory + '\components');
       RemoveDirectoryIfEmpty(SharedDirectory);
     end;
   end;
