@@ -4101,11 +4101,11 @@ class Application final : public ui_access::ElementSource {
     // right-click and the topbar context menu share it).
 
     void show_tray_menu_at(POINT at) {
-        // Reference tray-menu order (Screenshot_24) mapped onto real Suborno
+        // Reference tray-menu order mapped onto the standalone controls;
 
-        // actions; Enable/Disable and Uninstall are preserved features. The
+        // layout selection, Settings, fonts, OSK, updates, and Uninstall remain
 
-        // same builder backs the topbar right-click context menu.
+        // available. The same builder backs the topbar context menu.
 
         HMENU menu = ::CreatePopupMenu();
         HMENU layouts_menu = ::CreatePopupMenu();
