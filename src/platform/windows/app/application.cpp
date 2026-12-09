@@ -12,7 +12,6 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
-#include <msctf.h>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -21,7 +20,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-#include <wil/com.h>
 #include <windowsx.h>
 
 #include "persistence/atomic_file.hpp"
@@ -34,7 +32,6 @@
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
-#include "suborno/platform/windows/tsf/guids.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -47,7 +44,6 @@ constexpr UINT second_instance_show_topbar = WM_APP + 2;
 constexpr UINT a11y_notify_message = WM_APP + 3;
 constexpr UINT layout_hotkey_id = 1;
 constexpr UINT encoding_hotkey_id = 2;
-constexpr LANGID bengali_bangladesh = MAKELANGID(0x45, 0x02);
 constexpr wchar_t startup_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t startup_value[] = L"Suborno";
 // Real web destinations for the About/menus update + documentation entries.
@@ -58,7 +54,6 @@ constexpr wchar_t documentation_url[] =
 
 enum MenuId : UINT {
     menu_open = 2001,
-    menu_toggle_input = 2002,
     menu_open_settings = 2003,
     menu_apps = 2004,
     menu_exit = 2005,
@@ -159,66 +154,6 @@ constexpr std::array<LayoutOption, 7> layouts{{
     {"national", L"National"},
 }};
 
-HRESULT get_profiles(wil::com_ptr<ITfInputProcessorProfiles>& profiles) {
-    return ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                              nullptr,
-                              CLSCTX_INPROC_SERVER,
-                              IID_PPV_ARGS(profiles.put()));
-}
-
-HRESULT profile_enabled(bool& enabled) {
-    enabled = false;
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-    BOOL is_enabled = FALSE;
-    result = profiles->IsEnabledLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        &is_enabled);
-    if (SUCCEEDED(result)) {
-        enabled = is_enabled != FALSE;
-    }
-    return result;
-}
-
-HRESULT set_profile_enabled(bool enabled) {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    const HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-    return profiles->EnableLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        enabled ? TRUE : FALSE);
-}
-
-HRESULT refresh_active_profile() {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-
-    LANGID language = 0;
-    GUID profile = GUID_NULL;
-    result = profiles->GetActiveLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, &language, &profile);
-    if (result == S_FALSE) {
-        return S_OK;
-    }
-    if (FAILED(result)) {
-        return result;
-    }
-    return profiles->ActivateLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, language, profile);
-}
-
 HRESULT executable_path(std::wstring& path) {
     // Use heap allocation to avoid stack overflow (C6262)
 
@@ -290,13 +225,21 @@ HRESULT write_startup_preference(bool enabled) {
             ::RegCloseKey(key);
             return path_result;
         }
-        const std::wstring command = L"\"" + path + L"\" --startup";
+        const std::filesystem::path standalone_path =
+            std::filesystem::path(path).parent_path() / L"SubornoStandalone.exe";
+        std::error_code filesystem_error;
+        if (!std::filesystem::is_regular_file(standalone_path, filesystem_error)) {
+            ::RegCloseKey(key);
+            return HRESULT_FROM_WIN32(filesystem_error ? filesystem_error.value()
+                                                        : ERROR_FILE_NOT_FOUND);
+        }
+        const std::wstring standalone_command = L"\"" + standalone_path.wstring() + L"\"";
         result = ::RegSetValueExW(key,
                                   startup_value,
                                   0,
                                   REG_SZ,
-                                  reinterpret_cast<const BYTE*>(command.c_str()),
-                                  static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+                                  reinterpret_cast<const BYTE*>(standalone_command.c_str()),
+                                  static_cast<DWORD>((standalone_command.size() + 1) * sizeof(wchar_t)));
     } else {
         result = ::RegDeleteValueW(key, startup_value);
         if (result == ERROR_FILE_NOT_FOUND) {
@@ -3371,14 +3314,6 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(
-                window_,
-                ui::text("error.profile_refresh_after_save",
-                         L"Settings saved, but Windows could not refresh the active profile."),
-                refresh_result);
-        }
         // Apply everything the shell renders live: theme, language, hotkeys,
 
         // fonts, topbar behavior and its label, and the Windows-facing status
@@ -4031,40 +3966,17 @@ class Application final : public ui_access::ElementSource {
     }
 
     void refresh_status() {
-        // The status line reflects the REAL Windows input-method state.
-
-        bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
         const auto layout = std::find_if(layouts.begin(), layouts.end(), [this](const auto& item) {
             return engine_->settings().active_layout_id == item.id;
         });
         const wchar_t* layout_name = layout == layouts.end() ? L"Unknown" : layout->name;
-        if (FAILED(result)) {
-            wchar_t code[16]{};
-            swprintf_s(code, _countof(code), L"0x%08lX", static_cast<unsigned long>(result));
-            status_line_ =
-                ui::format_text(ui::text("settings.status.unavailable",
-                                         L"Windows input status is unavailable (code {code})."),
-                                L"{code}",
-                                code);
-        } else {
-            status_line_ = ui::format_text(
-                enabled
-                    ? ui::text(
-                          "settings.status.enabled",
-                          L"Suborno is enabled in Windows input methods. Current layout: {layout}.")
-                    : ui::text(
-                          "settings.status.disabled",
-                          L"Suborno is disabled in Windows input methods. Current layout: {layout}."),
-                L"{layout}",
-                layout_name);
-        }
-        update_tray_tooltip(enabled, layout_name);
-        // Color + text: the status words carry the meaning, the token color
-
-        // reinforces it (success = enabled, warning = disabled/unavailable).
-
-        status_enabled_ = !FAILED(result) && enabled;
+        status_line_ = ui::format_text(
+            ui::text("settings.status.standalone_ready",
+                     L"Standalone typing is ready. Press Ctrl+Alt+B to toggle Bangla input. Current layout: {layout}."),
+            L"{layout}",
+            layout_name);
+        update_tray_tooltip(layout_name);
+        status_enabled_ = true;
         if (topbar_ != nullptr) {
             topbar_->refresh_layout_label();
         }
@@ -4087,13 +3999,6 @@ class Application final : public ui_access::ElementSource {
                                 L"Could not save the selected keyboard layout."),
                        E_FAIL);
             return;
-        }
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(window_,
-                       ui::text("error.profile_refresh_after_layout",
-                                L"Layout saved, but Windows could not refresh the active profile."),
-                       refresh_result);
         }
         refresh_status();
         if (osk_ != nullptr) {
@@ -4141,29 +4046,6 @@ class Application final : public ui_access::ElementSource {
         }
     }
 
-    void toggle_profile() {
-        bool enabled = false;
-        HRESULT result = profile_enabled(enabled);
-        if (SUCCEEDED(result)) {
-            result = set_profile_enabled(!enabled);
-        }
-        if (FAILED(result)) {
-            show_error(window_,
-                       ui::text("error.profile_toggle_failed",
-                                L"Could not update Suborno's Windows input-method status."),
-                       result);
-            return;
-        }
-        refresh_status();
-        bool enabled_now = false;
-        if (SUCCEEDED(profile_enabled(enabled_now))) {
-            show_toast(
-                enabled_now ? "toast.profile_enabled" : "toast.profile_disabled",
-                enabled_now ? L"Suborno is enabled in Windows" : L"Suborno is disabled in Windows",
-                enabled_now ? ToastKind::success : ToastKind::warning);
-        }
-    }
-
     HRESULT add_tray_icon() {
         tray_data_.cbSize = sizeof(tray_data_);
         tray_data_.hWnd = window_;
@@ -4197,16 +4079,14 @@ class Application final : public ui_access::ElementSource {
         }
     }
 
-    void update_tray_tooltip(bool enabled, const wchar_t* layout) {
+    void update_tray_tooltip(const wchar_t* layout) {
         if (!tray_added_) {
             return;
         }
         tray_data_.uFlags = NIF_TIP;
         swprintf_s(tray_data_.szTip,
                    _countof(tray_data_.szTip),
-                   L"Suborno - %s - %s",
-                   enabled ? ui::text("settings.status.word_enabled", L"enabled")
-                           : ui::text("settings.status.word_disabled", L"disabled"),
+                   L"Suborno Settings - Standalone typing (Ctrl+Alt+B) - %s",
                    layout);
         ::Shell_NotifyIconW(NIM_MODIFY, &tray_data_);
     }
@@ -4255,12 +4135,6 @@ class Application final : public ui_access::ElementSource {
             }
             return;
         }
-        bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
-        const wchar_t* toggle_label =
-            SUCCEEDED(result) && enabled
-                ? ui::text("topbar.menu.disable", L"Disable Suborno in Windows")
-                : ui::text("topbar.menu.enable", L"Enable Suborno in Windows");
         ::AppendMenuW(
             menu, MF_STRING, menu_show_topbar, ui::text("topbar.menu.show_topbar", L"Show Topbar"));
         ::CheckMenuItem(menu,
@@ -4303,7 +4177,6 @@ class Application final : public ui_access::ElementSource {
             menu, MF_STRING, menu_osk, ui::text("topbar.menu.osk", L"On-Screen Keyboard…"));
         ::AppendMenuW(
             menu, MF_STRING, menu_open_settings, ui::text("topbar.menu.settings", L"Settings…"));
-        ::AppendMenuW(menu, MF_STRING, menu_toggle_input, toggle_label);
         ::AppendMenuW(
             menu, MF_STRING, menu_updates, ui::text("topbar.menu.updates", L"Check for Updates…"));
         ::AppendMenuW(menu,
@@ -4377,9 +4250,6 @@ class Application final : public ui_access::ElementSource {
             break;
         case menu_about:
             open_about();
-            break;
-        case menu_toggle_input:
-            toggle_profile();
             break;
         case menu_apps:
             open_uninstall_options();
