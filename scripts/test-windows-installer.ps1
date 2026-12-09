@@ -68,7 +68,7 @@ function Assert-StandalonePayload {
         throw 'Inno Setup uninstaller executable and data file do not match.'
     }
 
-    $expectedDirectories = @('data')
+    $expectedDirectories = @('data', 'fonts')
     $actualDirectories = @(Get-ChildItem -LiteralPath $installDirectory -Force -Directory | Sort-Object -Property Name | Select-Object -ExpandProperty Name)
     if (($actualDirectories -join '|') -ne ($expectedDirectories -join '|')) {
         throw "Unexpected Program Files directories: $($actualDirectories -join ', ')"
@@ -89,7 +89,7 @@ function Assert-StandalonePayload {
         }
     }
 
-    $fontDirectory = Join-Path $programDataDirectory 'assets\fonts'
+    $fontDirectory = Join-Path $installDirectory 'fonts'
     $fontFiles = @(Get-ChildItem -LiteralPath $fontDirectory -Filter '*.ttf' -File)
     if ($fontFiles.Count -lt 2) {
         throw "Bundled Bangla fonts were not installed: $fontDirectory"
