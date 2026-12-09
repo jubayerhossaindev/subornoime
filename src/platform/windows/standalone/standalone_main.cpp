@@ -264,9 +264,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,
     }
     ::SetProcessDPIAware();
 
-    // Shared user data: the standalone host reads/writes the same
+    // Shared user data: the standalone host and desktop Settings app
 
-    // settings.ini and dictionary the TSF IME uses — one engine, two shells.
+    // read and update the same settings.ini and dictionary through one engine.
 
     std::filesystem::path settings_path;
     std::filesystem::path dictionary_path;
