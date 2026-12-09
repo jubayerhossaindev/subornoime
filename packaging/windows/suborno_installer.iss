@@ -84,7 +84,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "{#MyBuildDir}\Release\Suborno.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyBuildDir}\Release\SubornoStandalone.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\assets\fonts\*"; DestDir: "{commonappdata}\Suborno\assets\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\assets\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; The About dialog opens LICENSE and THIRD_PARTY_NOTICES.md from the
 ; installation directory, and Documentation points at the README on the web;
@@ -114,7 +114,6 @@ Name: "quicklaunchicon"; Description: "Create a &Quick Launch shortcut"; GroupDe
 [Dirs]
 Name: "{commonappdata}\Suborno"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\assets\fonts"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\themes"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons\layouts"; Permissions: users-readexec
