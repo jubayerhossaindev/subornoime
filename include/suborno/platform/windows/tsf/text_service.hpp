@@ -69,6 +69,9 @@ class SubornoTextService final : public ITfTextInputProcessor,
     STDMETHOD(OnSetThreadFocus)() override;
     STDMETHOD(OnKillThreadFocus)() override;
 
+    // ITfActiveLanguageProfileNotifySink
+    STDMETHOD(OnActivated)(REFCLSID clsid, REFGUID profile_id, BOOL activated) override;
+
     /// ITfDisplayAttributeProvider — legacy reference IME parity
     /// (display/DisplayAttributeProvider.cpp): exposes the Input/Converted
     /// display attributes host applications use to render composition text.
@@ -167,6 +170,9 @@ class SubornoTextService final : public ITfTextInputProcessor,
     // (legacy reference IME _InitThreadFocusSink / _UninitThreadFocusSink).
     HRESULT _InitThreadFocusSink();
     void _UninitThreadFocusSink();
+    HRESULT _InitActiveLanguageProfileNotifySink();
+    void _UninitActiveLanguageProfileNotifySink();
+    HRESULT _ApplyLanguageProfile(REFGUID profile_id, ITfContext* focused_context);
     // Compartment-change entry point: re-syncs the input indicator when the
     // keyboard open/close compartment changes externally (legacy reference IME advises
     // the same compartments; its callback is an empty stub, Suborno's routes
@@ -189,6 +195,7 @@ class SubornoTextService final : public ITfTextInputProcessor,
     TfGuidAtom m_gaDisplayAttributeConverted = 0;
     /// ITfThreadFocusSink advice cookie on the thread manager.
     DWORD m_threadFocusSinkCookie = TF_INVALID_COOKIE;
+    DWORD m_activeLanguageProfileSinkCookie = TF_INVALID_COOKIE;
     /// Compartment event sinks (legacy reference IME parity: keyboard open/close and
     /// input-mode conversion).
     std::unique_ptr<CompartmentEventSink> m_compartmentOpenCloseSink;
