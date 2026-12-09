@@ -1480,7 +1480,7 @@ $checkboxPages = @(
     @{ Page = 'sidebar.general'; Ids = @('action.remember-layout', 'action.start-with-windows') },
     @{ Page = 'sidebar.interface'; Ids = @('action.show-candidate-window', 'action.next-word-prediction', 'action.candidate-fixed-height', 'action.sliding-effect', 'action.follow-caret', 'action.follow-mouse', 'action.use-os-default-font') },
     @{ Page = 'sidebar.topbar'; Ids = @('action.idle-dimming', 'action.remember-topbar-position') },
-    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut', 'action.phonetic-correction', 'action.typing-style') }
+    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.disable-encoding-shortcut', 'action.phonetic-correction', 'action.typing-style') }
 )
 foreach ($group in $checkboxPages) {
     if (-not (Select-SettingsPage $settings $group.Page)) {
