@@ -124,6 +124,9 @@ function Assert-StandaloneStartupRegistration {
     if ($registered -cne $expected) {
         throw "Start with Windows was not migrated to the standalone host. Actual: $registered; expected: $expected"
     }
+    if (Get-ItemProperty -Path $startupKey -Name 'SubornoStandalone' -ErrorAction SilentlyContinue) {
+        throw 'The legacy SubornoStandalone auto-start entry was not removed.'
+    }
 }
 
 function Invoke-StartupSmokeTest {
@@ -150,7 +153,11 @@ $settingsApp = Join-Path $installDirectory 'Suborno.exe'
 Invoke-StartupSmokeTest -Executable $settingsApp
 Invoke-StartupSmokeTest -Executable $standalone
 
-# Reinstall over the existing version to exercise the actual upgrade path.
+# Reinstall from the legacy standalone helper's per-user Run value. It
+# must migrate that entry too and must not leave two hosts launching at sign-in.
+Remove-ItemProperty -Path $startupKey -Name 'Suborno' -ErrorAction Stop
+$legacyHelperCommand = '"' + (Join-Path $env:LOCALAPPDATA 'Suborno\bin\SubornoStandalone.exe') + '"'
+Set-ItemProperty -Path $startupKey -Name 'SubornoStandalone' -Value $legacyHelperCommand
 Invoke-SubornoSetup
 Assert-StandalonePayload
 Assert-StandaloneStartupRegistration
