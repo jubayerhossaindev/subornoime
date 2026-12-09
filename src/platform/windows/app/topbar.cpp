@@ -22,26 +22,16 @@ namespace {
 
 constexpr wchar_t topbar_class[] = L"SubornoTopbarWindow";
 constexpr UINT idle_timer_id = 1;
-constexpr int design_height = 32;
+constexpr int design_height = 44;
 constexpr int design_radius = ui::metrics::radius_pill;
-// Pill geometry (96-DPI design px): icon 12..28, label from 34; the wrench
-
-// and close zones are anchored to the RIGHT edge so the pill can auto-size
-
-// to its label (long Bangla layout names like "বাংলা (Suborno Classic)" stay visible).
-
-// Zone widths follow the native caption-button convention (46x32 design px
-
-// would be exact; 40 keeps the pill compact while giving the icon-only
-
-// zones a usable hit target per the Fluent 40x40 hit-target guidance).
-
-constexpr int design_min_width = 150;
-constexpr int design_max_width = 360;
-constexpr int design_label_left = 34;
-constexpr int design_label_right_gap = 92;
-constexpr int design_close_span = 40;
-constexpr int design_wrench_span = 84;
+// The 44-DPI-scaled hit area is large enough for reliable pointer interaction.
+// The two right-side actions each receive a 48x44 design-pixel target.
+constexpr int design_min_width = 250;
+constexpr int design_max_width = 480;
+constexpr int design_label_left = 44;
+constexpr int design_label_right_gap = 148;
+constexpr int design_close_span = 76;
+constexpr int design_wrench_span = 148;
 
 // Wrench glyph color comes from the theme token accent_warm (the measured
 
@@ -82,13 +72,13 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
     // 500 ms idle timer skips redundant layered-attribute calls.
 
     int hover_zone = -1;
+    int focused_zone = 3;
+    bool has_keyboard_focus = false;
     bool mouse_tracked = false;
     int current_alpha = -1;
-    // Native tooltips for the icon-only zones (the Win32 accessibility
+    // Native tooltips reinforce the visible action labels and accessible
 
-    // guidance: icon-only controls need tooltips alongside accessible
-
-    // names). TTF_SUBCLASS rect tools — no message relay needed.
+    // names. TTF_SUBCLASS rect tools — no message relay needed.
 
     HWND tooltip = nullptr;
     std::wstring tooltip_texts[4];
@@ -102,9 +92,9 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
 
     // menu), 1 = wrench (app menu), 2 = close (tray/exit menu), 3 = mode
 
-    // icon (English↔বাংলা toggle). The pill itself is drag/click driven,
+    // icon (English↔বাংলা toggle). The zones support pointer activation,
 
-    // so zones are announced but not keyboard-focusable.
+    // UIA focus, and keyboard navigation while the pill remains draggable.
 
     std::wstring window_name() const override {
         return L"Suborno";
@@ -118,6 +108,8 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
         const int height = ui::scaled(dpi, design_height);
         const int inset = ui::scaled(dpi, 3);
         out.role = ui_access::ElementRole::button;
+        out.focusable = true;
+        out.focused = has_keyboard_focus && focused_zone == index;
         out.supports_invoke = true;
         // The accessible description doubles as the tooltip text: the same
 
@@ -137,7 +129,7 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
             return true;
         case 1:  // wrench: app menu (primary action = Settings)
 
-            out.name = ui::text("topbar.menu.settings", L"Settings…");
+            out.name = ui::text("topbar.action.more", L"More options");
             out.automation_id = L"zone.wrench";
             out.rect = RECT{window_width - ui::scaled(dpi, design_wrench_span),
                             inset,
@@ -146,7 +138,7 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
             return true;
         case 2:  // close: menu (primary action = System Tray)
 
-            out.name = ui::text("topbar.menu.switch_to_tray", L"System Tray");
+            out.name = ui::text("topbar.action.power", L"Power options");
             out.automation_id = L"zone.close";
             out.rect = RECT{window_width - ui::scaled(dpi, design_close_span),
                             inset,
@@ -165,11 +157,21 @@ struct Topbar::TopbarWindowState : public ui_access::ElementSource {
     }
 
     int focused_element() const override {
-        return -1;
+        return has_keyboard_focus ? focused_zone : -1;
     }
 
-    bool focus_element(int) override {
-        return false;
+    bool focus_element(int index) override {
+        if (index < 0 || index > 3 || window == nullptr) {
+            return false;
+        }
+        focused_zone = index;
+        if (::GetFocus() != window) {
+            ::SetFocus(window);
+        }
+        has_keyboard_focus = (::GetFocus() == window);
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, this, a11y_alive);
+        return has_keyboard_focus;
     }
 
     bool invoke_element(int index) override {
@@ -201,9 +203,9 @@ const wchar_t* tooltip_text(int zone) {
     case 0:
         return ui::text("topbar.tooltip.layout", L"Switch the keyboard layout");
     case 1:
-        return ui::text("topbar.tooltip.settings", L"Settings, font, and more");
+        return ui::text("topbar.tooltip.more", L"Open settings and other tools");
     case 2:
-        return ui::text("topbar.tooltip.tray", L"Send to the system tray or exit");
+        return ui::text("topbar.tooltip.power", L"System tray and exit options");
     default:
         return ui::text("topbar.tooltip.toggle", L"Switch between English and Bangla");
     }
@@ -478,13 +480,23 @@ void paint(Topbar::TopbarWindowState& window_state, HDC device_context) {
         }
     }
 
+    if (window_state.has_keyboard_focus) {
+        const RECT focus_rect = zone_pill(window_state.focused_zone);
+        if (focus_rect.right > focus_rect.left) {
+            ui::frame_rounded(device_context,
+                              focus_rect,
+                              ui::theme_focus(),
+                              sh(window_state, 5));
+        }
+    }
+
     // Mode icon: accent circle whose glyph shows the CURRENT typing mode —
 
     // "A" for English passthrough, ব for a Bangla layout. Clicking it is the
 
     // one-tap English↔বাংলা toggle (feature F-01 from the UI audit findings).
 
-    const int icon_cx = sh(window_state, 20);
+    const int icon_cx = sh(window_state, design_label_left / 2);
     const int icon_cy = sh(window_state, design_height) / 2;
     const int radius = sh(window_state, 8);
     HBRUSH accent = ::CreateSolidBrush(ui::theme_accent_fill());
@@ -519,56 +531,28 @@ void paint(Topbar::TopbarWindowState& window_state, HDC device_context) {
                     sh(window_state, design_height)};
     ui::draw_text(device_context, window_state.layout_label.c_str(), label_rect, ui::theme_text());
 
-    // Wrench glyph (simple GDI wrench silhouette), right-anchored.
+    // Visible action labels replace ambiguous, tiny icon-only glyphs.
 
-    const int wx =
-        window_state.window_width - sh(window_state, (design_wrench_span + design_close_span) / 2);
-    const int wy = sh(window_state, design_height) / 2;
-    HPEN wrench_pen = ::CreatePen(PS_SOLID, sh(window_state, 3), ui::theme_accent_warm());
-    if (wrench_pen != nullptr) {
-        const HGDIOBJ previous = ::SelectObject(device_context, wrench_pen);
-        ::MoveToEx(device_context, wx - sh(window_state, 4), wy + sh(window_state, 4), nullptr);
-        ::LineTo(device_context, wx + sh(window_state, 4), wy - sh(window_state, 4));
-        // Wrench head: small open circle at the top-right end.
+    // Each label is centered within the same hit-test/UIA rectangle.
+    const RECT more_rect{window_state.window_width - sh(window_state, design_wrench_span),
+                         0,
+                         window_state.window_width - sh(window_state, design_close_span),
+                         sh(window_state, design_height)};
+    ui::draw_text(device_context,
+                  ui::text("topbar.action.more", L"More"),
+                  more_rect,
+                  ui::theme_text(),
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-        HBRUSH fill = ::CreateSolidBrush(ui::theme_surface_topbar());
-        HPEN outline = ::CreatePen(PS_SOLID, sh(window_state, 2), ui::theme_accent_warm());
-        if (fill != nullptr && outline != nullptr) {
-            const HGDIOBJ previous_pen = ::SelectObject(device_context, outline);
-            const HGDIOBJ previous_brush = ::SelectObject(device_context, fill);
-            ::Ellipse(device_context,
-                      wx + sh(window_state, 1),
-                      wy - sh(window_state, 7),
-                      wx + sh(window_state, 8),
-                      wy);
-            ::SelectObject(device_context, previous_brush);
-            ::SelectObject(device_context, previous_pen);
-        }
-        if (fill != nullptr) {
-            ::DeleteObject(fill);
-        }
-        if (outline != nullptr) {
-            ::DeleteObject(outline);
-        }
-        ::SelectObject(device_context, previous);
-        ::DeleteObject(wrench_pen);
-    }
-
-    // Close glyph: two crossing lines, right-anchored.
-
-    const int cx = window_state.window_width - sh(window_state, design_close_span / 2);
-    const int cy = sh(window_state, design_height) / 2;
-    const int arm = sh(window_state, 5);
-    HPEN close_pen = ui::create_round_pen(sh(window_state, 2), ui::theme_text());
-    if (close_pen != nullptr) {
-        const HGDIOBJ previous = ::SelectObject(device_context, close_pen);
-        ::MoveToEx(device_context, cx - arm, cy - arm, nullptr);
-        ::LineTo(device_context, cx + arm, cy + arm);
-        ::MoveToEx(device_context, cx + arm, cy - arm, nullptr);
-        ::LineTo(device_context, cx - arm, cy + arm);
-        ::SelectObject(device_context, previous);
-        ::DeleteObject(close_pen);
-    }
+    const RECT power_rect{window_state.window_width - sh(window_state, design_close_span),
+                          0,
+                          window_state.window_width,
+                          sh(window_state, design_height)};
+    ui::draw_text(device_context,
+                  ui::text("topbar.action.power", L"Power"),
+                  power_rect,
+                  ui::theme_text(),
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 void anchor_for_zone(const Topbar::TopbarWindowState& window_state,
@@ -590,13 +574,17 @@ void anchor_for_zone(const Topbar::TopbarWindowState& window_state,
 
 // under the pill; picking a family applies it across the whole app.
 
-void show_font_menu(Topbar::TopbarWindowState& window_state, const POINT& anchor) {
-    if (!window_state.host.fonts || !window_state.host.active_font
-        || !window_state.host.select_font) {
+// All Topbar menus are modeless. A nested GetMessage loop inside the
+// Topbar window procedure blocks the application message pump and makes
+// focus/activation depend on a second, nested modal loop. The popup window
+// already has its own lifetime, UIA provider and close callback, so keep the
+// host message pump as the single owner of interaction.
+void show_font_menu(HWND owner, const Topbar::Host& host, const POINT& anchor) {
+    if (!host.fonts || !host.active_font || !host.select_font) {
         return;
     }
-    const std::vector<std::wstring> fonts = window_state.host.fonts();
-    const std::wstring active = window_state.host.active_font();
+    std::vector<std::wstring> fonts = host.fonts();
+    const std::wstring active = host.active_font();
     std::vector<MenuItem> items;
     items.reserve(fonts.size() + 1);
     {
@@ -617,27 +605,42 @@ void show_font_menu(Topbar::TopbarWindowState& window_state, const POINT& anchor
         }
         items.push_back(std::move(item));
     }
-    const int chosen = show_menu_popup(window_state.window, items, anchor, selected);
-    if (chosen == 0) {
-        window_state.host.select_font(std::wstring());
-    } else if (chosen > 0 && chosen - 1 < static_cast<int>(fonts.size())) {
-        window_state.host.select_font(fonts[static_cast<std::size_t>(chosen - 1)]);
-    }
+    const auto select_font = host.select_font;
+    (void)open_menu_popup(
+        owner,
+        items,
+        anchor,
+        selected,
+        [fonts = std::move(fonts), select_font](int chosen) {
+            if (!select_font) {
+                return;
+            }
+            if (chosen == 0) {
+                select_font(std::wstring());
+            } else if (chosen > 0 && chosen - 1 < static_cast<int>(fonts.size())) {
+                select_font(fonts[static_cast<std::size_t>(chosen - 1)]);
+            }
+        });
 }
 
 void handle_click(Topbar::TopbarWindowState& window_state, int zone) {
+    const HWND owner = window_state.window;
+    const Topbar::Host host = window_state.host;
     POINT anchor{};
     anchor_for_zone(window_state, zone, anchor);
+
     if (zone == 0) {
         std::vector<std::pair<std::string, std::wstring>> layouts;
-        if (window_state.host.layouts != nullptr) {
-            layouts = window_state.host.layouts();
+        if (host.layouts) {
+            layouts = host.layouts();
+        }
+        if (!host.select_layout || layouts.empty()) {
+            return;
         }
         std::vector<MenuItem> items;
         items.reserve(layouts.size());
-        const std::string active = window_state.host.active_layout_id
-                                       ? window_state.host.active_layout_id()
-                                       : std::string();
+        const std::string active = host.active_layout_id ? host.active_layout_id()
+                                                         : std::string();
         int selected = -1;
         for (std::size_t index = 0; index < layouts.size(); ++index) {
             MenuItem item;
@@ -649,38 +652,58 @@ void handle_click(Topbar::TopbarWindowState& window_state, int zone) {
             }
             items.push_back(std::move(item));
         }
-        const int chosen = show_menu_popup(window_state.window, items, anchor, selected);
-        if (chosen >= 0 && chosen < static_cast<int>(layouts.size())) {
-            window_state.host.select_layout(layouts[static_cast<std::size_t>(chosen)].first);
-        }
+        const auto select_layout = host.select_layout;
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            selected,
+            [layouts = std::move(layouts), select_layout](int chosen) {
+                if (select_layout && chosen >= 0 && chosen < static_cast<int>(layouts.size())) {
+                    select_layout(layouts[static_cast<std::size_t>(chosen)].first);
+                }
+            });
     } else if (zone == 1) {
         std::vector<MenuItem> items;
         items.push_back(MenuItem{ui::text("topbar.menu.settings", L"Settings…")});
         items.push_back(MenuItem{ui::text("topbar.menu.osk", L"On-Screen Keyboard…")});
         items.push_back(MenuItem{ui::text("topbar.menu.change_font", L"Change Font…")});
         items.push_back(MenuItem{ui::text("topbar.menu.about", L"About Suborno…")});
-        const int chosen = show_menu_popup(window_state.window, items, anchor, -1);
-        if (chosen == 0 && window_state.host.open_settings != nullptr) {
-            window_state.host.open_settings();
-        } else if (chosen == 1 && window_state.host.open_osk != nullptr) {
-            window_state.host.open_osk();
-        } else if (chosen == 2) {
-            show_font_menu(window_state, anchor);
-        } else if (chosen == 3 && window_state.host.open_about != nullptr) {
-            window_state.host.open_about();
-        }
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            -1,
+            [owner, anchor, host](int chosen) {
+                if (chosen == 0 && host.open_settings) {
+                    host.open_settings();
+                } else if (chosen == 1 && host.open_osk) {
+                    host.open_osk();
+                } else if (chosen == 2) {
+                    show_font_menu(owner, host, anchor);
+                } else if (chosen == 3 && host.open_about) {
+                    host.open_about();
+                }
+            });
     } else if (zone == 2) {
         std::vector<MenuItem> items;
         items.push_back(MenuItem{ui::text("topbar.menu.switch_to_tray", L"System Tray")});
         items.push_back(MenuItem{ui::text("topbar.menu.exit", L"Exit")});
-        const int chosen = show_menu_popup(window_state.window, items, anchor, -1);
-        if (chosen == 0 && window_state.host.switch_to_tray != nullptr) {
-            window_state.host.switch_to_tray();
-        } else if (chosen == 1 && window_state.host.exit_application != nullptr) {
-            window_state.host.exit_application();
-        }
-    } else if (zone == 3 && window_state.host.toggle_english_bangla != nullptr) {
-        window_state.host.toggle_english_bangla();
+        (void)open_menu_popup(
+            owner,
+            items,
+            anchor,
+            -1,
+            [switch_to_tray = host.switch_to_tray,
+             exit_application = host.exit_application](int chosen) {
+                if (chosen == 0 && switch_to_tray) {
+                    switch_to_tray();
+                } else if (chosen == 1 && exit_application) {
+                    exit_application();
+                }
+            });
+    } else if (zone == 3 && host.toggle_english_bangla) {
+        host.toggle_english_bangla();
     }
 }
 
@@ -803,28 +826,55 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
     }
     case WM_ERASEBKGND:
         return TRUE;
+    case WM_GETDLGCODE:
+        return DLGC_WANTARROWS | DLGC_WANTTAB | DLGC_WANTCHARS;
+    case WM_SETFOCUS:
+        window_state->has_keyboard_focus = true;
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+        return 0;
+    case WM_KILLFOCUS:
+        window_state->has_keyboard_focus = false;
+        ::InvalidateRect(window, nullptr, FALSE);
+        ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+        return 0;
+    case WM_KEYDOWN: {
+        if (w_param == VK_TAB || w_param == VK_LEFT || w_param == VK_UP
+            || w_param == VK_RIGHT || w_param == VK_DOWN) {
+            constexpr int focus_order[4]{3, 0, 1, 2};
+            int position = 0;
+            for (int index = 0; index < 4; ++index) {
+                if (focus_order[index] == window_state->focused_zone) {
+                    position = index;
+                    break;
+                }
+            }
+            const bool backwards =
+                w_param == VK_LEFT || w_param == VK_UP
+                || (w_param == VK_TAB && (::GetKeyState(VK_SHIFT) & 0x8000) != 0);
+            position = (position + (backwards ? 3 : 1)) % 4;
+            window_state->focused_zone = focus_order[position];
+            window_state->has_keyboard_focus = true;
+            ::InvalidateRect(window, nullptr, FALSE);
+            ui_access::notify_focus_changed(window, window_state, window_state->a11y_alive);
+            return 0;
+        }
+        if (w_param == VK_RETURN || w_param == VK_SPACE) {
+            handle_click(*window_state, window_state->focused_zone);
+            return 0;
+        }
+        return ::DefWindowProcW(window, message, w_param, l_param);
+    }
     case WM_LBUTTONDOWN: {
         const POINT point{GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param)};
         const int zone = zone_from_point(*window_state, point.x, point.y);
-        if (zone != window_state->down_zone) {
-            window_state->down_zone = zone;
-            // The pressed face paints as soon as the zone is held down.
-
-            ::InvalidateRect(window, nullptr, FALSE);
-        }
+        window_state->down_zone = zone;
         window_state->drag_start = point;
         window_state->moved_while_down = false;
-        if (window_state->down_zone == 0 || window_state->down_zone == 3) {
-            // Mode zones: distinguish click (toggle / menu) from drag by
-
-            // movement.
-
-            window_state->drag_pending = true;
+        window_state->drag_pending = zone >= 0;
+        if (zone >= 0) {
             ::SetCapture(window);
-        } else if (window_state->down_zone > 0) {
-            // Wrench / close zones open their menus immediately.
-
-            handle_click(*window_state, window_state->down_zone);
+            ::InvalidateRect(window, nullptr, FALSE);
         }
         return 0;
     }
@@ -845,7 +895,8 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
             window_state->hover_zone = hover_zone;
             ::InvalidateRect(window, nullptr, FALSE);
         }
-        if (!window_state->drag_pending) {
+        if (!window_state->drag_pending
+            || (window_state->down_zone != 0 && window_state->down_zone != 3)) {
             return 0;
         }
         if (std::abs(point.x - window_state->drag_start.x)
@@ -853,8 +904,9 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
             > sh(*window_state, 4)) {
             window_state->drag_pending = false;
             window_state->moved_while_down = true;
+            window_state->down_zone = -1;
+            ::InvalidateRect(window, nullptr, FALSE);
             // Hand the rest of the drag to the native move loop.
-
             ::ReleaseCapture();
             ::PostMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(point.x, point.y));
         }
@@ -868,19 +920,29 @@ LRESULT CALLBACK topbar_proc(HWND window, UINT message, WPARAM w_param, LPARAM l
         }
         return 0;
     case WM_LBUTTONUP: {
-        if (window_state->drag_pending) {
-            window_state->drag_pending = false;
+        const int pressed_zone = window_state->down_zone;
+        const int released_zone =
+            zone_from_point(*window_state, GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param));
+        const bool activate = window_state->drag_pending && !window_state->moved_while_down
+                              && pressed_zone >= 0 && released_zone == pressed_zone;
+        window_state->drag_pending = false;
+        window_state->down_zone = -1;
+        if (::GetCapture() == window) {
             ::ReleaseCapture();
-            if (!window_state->moved_while_down) {
-                handle_click(*window_state, window_state->down_zone);
-            }
         }
-        if (window_state->down_zone != -1) {
+        ::InvalidateRect(window, nullptr, FALSE);
+        if (activate) {
+            handle_click(*window_state, pressed_zone);
+        }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        if (window_state->drag_pending || window_state->down_zone != -1) {
+            window_state->drag_pending = false;
             window_state->down_zone = -1;
             ::InvalidateRect(window, nullptr, FALSE);
         }
         return 0;
-    }
     case WM_EXITSIZEMOVE: {
         // Clamp the pill fully into the work area after a drag, then persist
 

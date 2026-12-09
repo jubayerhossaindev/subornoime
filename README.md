@@ -25,10 +25,10 @@
 
   <br /><br />
 
-  <img src="https://readme-typing-svg.herokuapp.com?font=JetBrains+Mono&weight=600&size=18&duration=2800&pause=900&color=35D6C2&center=true&vCenter=true&width=780&lines=Type+Bangla+naturally.;A+modern+C%2B%2B20+phonetic+engine.;Native+Windows+Text+Services+Framework+%28TSF%29." alt="Animated project highlights" />
+  <img src="https://readme-typing-svg.herokuapp.com?font=JetBrains+Mono&weight=600&size=18&duration=2800&pause=900&color=35D6C2&center=true&vCenter=true&width=780&lines=Type+Bangla+naturally.;A+modern+C%2B%2B20+phonetic+engine.;Standalone+Windows+keyboard+hook+and+Unicode+injection." alt="Animated project highlights" />
 
   <p><strong>A native Bangla input method for Windows, built with modern C++.</strong></p>
-  <p>Phonetic composition · Multiple keyboard layouts · Unicode-aware text · Native Windows TSF</p>
+  <p>Phonetic composition · Multiple keyboard layouts · Unicode-aware text · No Bengali language pack</p>
 
   <a href="docs/architecture/overview.md">📐 Architecture</a>
   &nbsp;·&nbsp;
@@ -43,11 +43,11 @@
 
 ## 🌟 About Suborno
 
-**Suborno** is a native Bangla input method project focused on a dependable Windows typing experience. It combines a portable C++20 text engine with a Windows **Text Services Framework (TSF)** integration.
+**Suborno** is a native Bangla input method project focused on a dependable Windows typing experience. Its production typing host uses a low-level keyboard hook and Unicode text injection, backed by the portable C++20 engine. The normal installer does not register a Windows TSF language profile.
 
 The application is named **Suborno**. The repository and technical project identifier is **`subornoime`**.
 
-> 🚧 **Development status:** Active development. The Windows x64 application, engine, and TSF integration are implemented in the repository. Automated builds and tests cover important code and COM/TSF contracts. Interactive typing in everyday desktop applications and clean-machine installation still need manual verification.
+> 🚧 **Development status:** Active development. The production package contains the standalone typing host (SubornoStandalone.exe) and desktop Settings application (Suborno.exe). The legacy TSF adapter remains in the source tree for development and contract testing, but is not installed or registered by the production installer. Live typing still needs manual verification on Windows.
 
 ## ✨ Features
 
@@ -75,7 +75,7 @@ The application is named **Suborno**. The repository and technical project ident
   <tr>
     <td>
       <h3>🪟 Native Windows integration</h3>
-      <p>A C++ desktop application and an in-process COM/TSF text-service DLL.</p>
+      <p>A standalone C++20 typing host using WH_KEYBOARD_LL and SendInput Unicode injection, plus a desktop Settings application.</p>
     </td>
     <td>
       <h3>⚙️ Settings and persistence</h3>
@@ -95,11 +95,11 @@ The application is named **Suborno**. The repository and technical project ident
   <tr>
     <td>
       <h3>🎯 Candidate window controls</h3>
-      <p>Show/hide, vertical list or horizontal row, fixed five-row paging or auto height, sliding effect, caret/mouse positioning — plus dictionary-backed next-word prediction from a bigram transition model.</p>
+      <p>The candidate-list window and dictionary-backed prediction remain in the legacy TSF adapter; they are not part of the standalone production typing UI. Standalone mode currently commits the primary engine result.</p>
     </td>
     <td>
-      <h3>🌐 Encoding, locale, themes and learning</h3>
-      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), bn-BD profile re-activation, Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
+      <h3>🎨 Themes, settings and learning</h3>
+      <p>Suborno Dark/Light themes, persistent layout preferences, dictionary learning, per-window layout memory, and Clear-Learnt-Words. The standalone production host commits Unicode text; legacy TSF-only ANSI encoding and candidate-list options are not available in standalone mode.</p>
     </td>
   </tr>
 </table>
@@ -117,8 +117,8 @@ flowchart LR
     D["🗺️ Layout registry"] <--> C
     C <--> E["📚 Dictionary & candidates"]
     C --> F["📝 Unicode text"]
-    F --> G["🪟 Windows TSF"]
-    G --> H["💻 Desktop application"]
+    F --> G["🪟 Standalone host: keyboard hook + Unicode injection"]
+    G --> H["💻 Focused Windows application"]
 
     classDef input fill:#164e63,stroke:#22d3ee,color:#ecfeff,stroke-width:2px
     classDef engine fill:#312e81,stroke:#a78bfa,color:#f5f3ff,stroke-width:2px
@@ -135,7 +135,7 @@ flowchart LR
 
 | Platform | Status | Notes |
 |---|---|---|
-| 🪟 **Windows 10/11 x64** | <img src="https://img.shields.io/badge/PRIMARY-0078D6?style=flat-square" alt="Primary target" /> | Main application and production target. Uses MSVC v143, Win32, COM, and TSF. |
+| 🪟 **Windows 10/11 x64** | <img src="https://img.shields.io/badge/PRIMARY-0078D6?style=flat-square" alt="Primary target" /> | Production target. Uses MSVC v143, Win32, a standalone keyboard hook, and Unicode injection. No Bengali language pack or Win+Space is required. |
 | 🐧 **Ubuntu 24.04 x86_64** | <img src="https://img.shields.io/badge/DEV%20%26%20CI-6b7280?style=flat-square" alt="Development and CI" /> | Development and CI platform for the portable C++ engine and tests; not a supported Linux input method. |
 | 🍎 **macOS** | <img src="https://img.shields.io/badge/NOT%20IMPLEMENTED-9ca3af?style=flat-square" alt="Not implemented" /> | No user-facing input method adapter yet. |
 | 🤖 **Android** | <img src="https://img.shields.io/badge/NOT%20IMPLEMENTED-9ca3af?style=flat-square" alt="Not implemented" /> | No user-facing input method yet. |
@@ -199,38 +199,52 @@ Build scripts use one job by default to keep memory use modest. To choose a diff
 
 See the [Ubuntu development guide](docs/development/ubuntu.md) for setup details and optional tooling.
 
-## 🚀 Zero Bengali Language Pack Dependency (standalone mode)
+## 🚀 Zero Bengali Language Pack Dependency
 
-> Install → run → type Bangla anywhere. **No Bengali language pack, no
-> Win+Space, no language bar** — the classic standalone IME usability model, powered by
-> the same portable engine the TSF IME uses.
+The production installer installs and launches SubornoStandalone.exe by
+default. Type Bangla without adding a Bengali Windows language, switching
+through Win+Space, or enabling a language-bar profile.
 
-`SubornoStandalone.exe` (target `suborno_standalone`) intercepts keyboard
-input with a `WH_KEYBOARD_LL` hook, transliterates it through `suborno_core`,
-and injects the Bangla text with `SendInput` (Unicode), with a caret-following
-floating preview. Toggle: **Ctrl+Alt+B** (configurable via
-`%APPDATA%\Suborno\standalone.ini`).
+SubornoStandalone.exe uses WH_KEYBOARD_LL, the same portable suborno_core
+typing engine, and SendInput Unicode injection. Its default toggle is
+Ctrl+Alt+B. The floating preview loads bundled Hind Siliguri fonts privately
+in the process; no system-wide font installation is required.
 
-The floating preview renders in the **bundled brand font** (Hind Siliguri,
-SIL OFL 1.1) loaded per-process with `AddFontResourceExW(FR_PRIVATE)` — no
-font install, no admin, no language pack. `install_fonts.cmd` optionally
-registers the same bundled faces as per-user fonts (Win10 1809+) so they are
-selectable for the TSF candidate list and visible to every application.
+The installer also includes Suborno.exe, the desktop Settings application.
+Open the standalone tray menu and select Settings to configure layouts,
+interface language, fonts, hotkeys, and preferences. The standalone host
+reloads shared settings when the foreground application changes.
 
-```bat
+Standalone mode has the limitations of a low-level keyboard hook and Unicode
+injection: elevated applications are subject to UIPI, some RAW INPUT games may
+ignore injected text, and some UWP/terminal applications may expose limited
+caret information. The Settings application's on-screen keyboard sends explicitly tagged key
+events through the standalone hook, so OSK typing uses the same engine path.
+The standalone preview currently commits the primary engine result and does
+not provide the legacy TSF candidate-selection list.
+The legacy TSF adapter remains in the source tree but is not shipped or
+registered by the production installer.
+
+For development or portable-build testing:
+
+\`\`\`bat
 cmake --build --preset windows-msvc-release --target suborno_standalone
-verify_zero_dep.cmd       :: 8 acceptance gates + evidence
-install_standalone.cmd    :: HKCU install + autostart (no admin required)
-install_fonts.cmd         :: optional per-user font install for all apps
-```
+verify_zero_dep.cmd
+\`\`\`
 
-Deep research and architecture decision:
-[docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md](docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md)
-· Usage guide:
-[docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md](docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md)
-· Font bundling:
-[docs/zero-dependency/FONT_BUNDLING_BANGLA.md](docs/zero-dependency/FONT_BUNDLING_BANGLA.md)
-· Runbook: [RUN_GUIDE_ZERO_DEP.md](RUN_GUIDE_ZERO_DEP.md)
+See the Windows build and verification guide at
+docs/development/windows.md for the production install and Ctrl+Alt+B
+acceptance checks. The standalone architecture and implementation are
+documented in docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md and
+docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md.
+
+SubornoStandalone.exe loads the bundled preview fonts from the fonts folder
+beside the executable with AddFontResourceExW(FR_PRIVATE). Those fonts are
+not installed into the Windows font table.
+
+install_standalone.cmd and uninstall_standalone.cmd remain available as
+developer/manual helpers. They are not the normal production installation
+route; use Suborno-Setup-x64.exe for the complete application package.
 
 ## 🧪 Tests and verification
 
@@ -243,9 +257,9 @@ Automated tests cover areas including:
 - Bengali Unicode validation, normalization, and grapheme handling
 - Dictionary, settings, and persistence behavior
 - Portable engine and integration contracts
-- Windows DLL loading, COM activation contracts, and TSF registration routines
+- Windows executable startup, standalone hook initialization, and installer lifecycle contracts; legacy TSF COM contracts remain separately tested where enabled
 
-**What still needs hands-on verification:** live typing through Windows TSF in applications such as Notepad, compatibility with other desktop applications, and installation/uninstallation on a clean Windows machine. Passing a build or a non-interactive test does not prove those scenarios work.
+**What still needs hands-on verification:** live Ctrl+Alt+B typing through the standalone host in Notepad, Word, and browsers; compatibility with elevated, UWP, and RAW INPUT applications; and installation/uninstallation on clean Windows 10/11 machines. Passing a build or a non-interactive test does not prove those scenarios work.
 
 <div align="center">
   <a href="https://github.com/jubayerhossaingalaxy/SUBORNOIME/actions">

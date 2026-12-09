@@ -5,11 +5,17 @@
 The repository contains a portable C++20 engine, a generic InputLayout and
 InputSession contract, Suborno and initial classic phonetic profiles, Probhat and
 National layout implementations, versioned settings persistence, SQLite
-dictionary/candidate integration, and a native Windows COM/TSF text service.
+dictionary/candidate integration, a standalone Windows keyboard-hook host, and
+a separate legacy COM/TSF adapter.
+The production installer uses the standalone host: WH_KEYBOARD_LL input capture,
+the shared engine, and SendInput Unicode injection. It does not install or
+register the TSF adapter, change Windows input languages, or require the Bengali
+language pack or Win+Space. The TSF adapter remains in the source tree for
+development/contract testing and is not the default production input path.
 The generic session contract separates phonetic parsing from stateless layout
 sessions; stateful compositional layouts can provide their own session.
-Interactive desktop typing and clean-machine installation remain outside
-automated verification.
+Interactive desktop typing and clean-machine installation still require manual
+Windows verification.
 
 ## Platform boundaries
 
@@ -24,9 +30,13 @@ automated verification.
   `suborno_dictionary` mark intended module boundaries but implement no
   product feature.
 - `src/platform/windows/` is excluded from non-Windows configurations.
-  `suborno_windows_tsf` is a native COM in-process server and TSF text service.
-  It advises keyboard/thread-manager sinks, manages per-context composition,
-  and uses TSF edit sessions for composition updates and commits.
+  `suborno_standalone` is the production typing host. It captures physical
+  keyboard input with `WH_KEYBOARD_LL`, feeds the portable input engine, and
+  commits Unicode text with `SendInput`.
+- `suborno_windows_tsf` is a separate legacy COM in-process server and TSF
+  text service. It advises keyboard/thread-manager sinks, manages per-context
+  composition, and uses TSF edit sessions. CI may build and contract-test it,
+  but the production installer does not ship or register it.
 - WIL is only found and linked for the Windows target. Ubuntu portable targets
   cannot include Windows SDK, COM, TSF, or WIL headers.
 - Windows production configurations fail unless CMake selects MSVC toolset
@@ -45,7 +55,10 @@ suborno_core
   ├── suborno_dictionary
   └── suborno_persistence ── SQLite
 
-suborno_windows_tsf (Windows only, shared library)
+suborno_standalone (Windows only, production executable)
+  └── suborno_core
+
+suborno_windows_tsf (Windows only, legacy shared library; not installed)
   ├── suborno_core
   └── WIL
 

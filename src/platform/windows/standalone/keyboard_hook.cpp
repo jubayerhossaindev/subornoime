@@ -1,6 +1,6 @@
 #include "keyboard_hook.hpp"
-
 #include "preview_window.hpp"
+#include "suborno/platform/windows/standalone/injection_tags.hpp"
 #include "unicode_injector.hpp"
 
 namespace suborno::platform::windows::standalone {
@@ -107,9 +107,14 @@ HookKeyInput KeyboardHook::classify(std::uint16_t vk, std::uint16_t scan_code) c
 }
 
 LRESULT KeyboardHook::handle_key_down(const KBDLLHOOKSTRUCT& info) noexcept {
-    // Our own injected traffic — never re-enter the policy.
-
-    if ((info.flags & LLKHF_INJECTED) != 0) {
+    // Ignore injected traffic from other programs and our own Unicode
+    // commits. Only the explicitly tagged Suborno OSK keystrokes are accepted
+    // as input, so the standalone engine can process OSK clicks without
+    // feeding its own committed text back into the composition policy.
+    const bool tagged_osk_event =
+        info.dwExtraInfo
+        == static_cast<ULONG_PTR>(suborno::platform::windows::standalone::osk_injected_key_tag);
+    if ((info.flags & LLKHF_INJECTED) != 0 && !tagged_osk_event) {
         return pass_key;
     }
 

@@ -45,6 +45,7 @@
 #include <memory>
 #include <shellapi.h>
 #include <string>
+#include <string_view>
 
 #include "font_loader.hpp"
 #include "keyboard_hook.hpp"
@@ -235,7 +236,7 @@ void open_settings_app() {
     if (!std::filesystem::exists(settings_exe)) {
         ::MessageBoxW(nullptr,
                       L"SubornoStandalone.exe-র পাশে Suborno.exe পাওয়া যায়নি। "
-                      L"TSF IME ইনস্টল থাকলে সেটিংস অ্যাপ এখানে থাকবে।",
+                      L"সম্পূর্ণ Suborno প্যাকেজ ইনস্টল করুন, যাতে Settings খুলতে পারেন।",
                       L"Suborno Standalone",
                       MB_OK | MB_ICONINFORMATION);
         return;
@@ -249,8 +250,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,
                     _In_opt_ HINSTANCE,
                     _In_ PWSTR command_line,
                     _In_ int show_command) {
-    (void)command_line;
     (void)show_command;
+    const bool smoke_test = command_line != nullptr
+                            && std::wstring_view(command_line) == L"--smoke-test";
 
     const HANDLE mutex = ::CreateMutexW(nullptr, TRUE, single_instance_mutex_name);
     if (mutex == nullptr) {
@@ -262,9 +264,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,
     }
     ::SetProcessDPIAware();
 
-    // Shared user data: the standalone host reads/writes the same
+    // Shared user data: the standalone host and desktop Settings app
 
-    // settings.ini and dictionary the TSF IME uses — one engine, two shells.
+    // read and update the same settings.ini and dictionary through one engine.
 
     std::filesystem::path settings_path;
     std::filesystem::path dictionary_path;
@@ -356,6 +358,26 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,
                                                        0,
                                                        0,
                                                        WINEVENT_OUTOFCONTEXT);
+
+    // CI and installer verification exercise the same engine, preview, tray,
+    // and keyboard-hook initialization as a normal launch, then exit cleanly
+    // without waiting for user input.
+    if (smoke_test) {
+        if (event_hook != nullptr) {
+            ::UnhookWinEvent(event_hook);
+        }
+        hook.uninstall();
+        tray.destroy();
+        preview.hide();
+        g_controller = nullptr;
+        g_preview = nullptr;
+        g_engine = nullptr;
+        g_session_slot = nullptr;
+        g_active_layout_id.reset();
+        ::ReleaseMutex(mutex);
+        ::CloseHandle(mutex);
+        return 0;
+    }
 
     MSG message = {};
     while (::GetMessageW(&message, nullptr, 0, 0) > 0) {

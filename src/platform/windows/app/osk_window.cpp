@@ -14,6 +14,7 @@
 
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
+#include "suborno/platform/windows/standalone/injection_tags.hpp"
 
 namespace suborno::platform::windows::app {
 namespace {
@@ -317,11 +318,16 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     }
 
     void send_virtual_key(UINT virtual_key, bool shifted) {
-        // Inject the real key so the TSF text service (and the host
+        constexpr ULONG_PTR injection_tag = static_cast<ULONG_PTR>(
+            suborno::platform::windows::standalone::osk_injected_key_tag);
 
-        // application) see a genuine keystroke: transliteration, candidate
+        // Inject a tagged key so the standalone keyboard hook accepts it
 
-        // selection, learning and encoding all run through the normal path.
+        // as OSK input and routes it through the same typing controller as a
+
+        // physical key. The tag prevents other injected traffic from being
+
+        // confused with the OSK's intentional keystrokes.
 
         // Worst case is four events: shift down, key down, key up, shift up
 
@@ -336,22 +342,26 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = 0;
+            inputs[count].ki.dwExtraInfo = injection_tag;
             ++count;
         }
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = static_cast<WORD>(::MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC));
+        inputs[count].ki.dwExtraInfo = injection_tag;
         ++count;
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = inputs[count - 1].ki.wScan;
         inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
+        inputs[count].ki.dwExtraInfo = injection_tag;
         ++count;
         if (shifted && virtual_key != VK_SPACE && virtual_key != VK_BACK
             && virtual_key != VK_RETURN) {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
+            inputs[count].ki.dwExtraInfo = injection_tag;
             ++count;
         }
         ::SendInput(static_cast<UINT>(count), inputs, sizeof(INPUT));
@@ -478,18 +488,21 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     bool element_info(int index, ui_access::ElementInfo& out) const override {
         switch (index) {
         case a11y_mode_english:
+            out.automation_id = L"osk.mode.english";
             out.name = ui::text("osk.mode.english", L"English");
             out.role = ui_access::ElementRole::button;
             out.rect = mode_button_rect(true);
             out.supports_invoke = true;
             return true;
         case a11y_mode_bangla:
+            out.automation_id = L"osk.mode.bangla";
             out.name = ui::text("osk.mode.bangla", L"বাংলা");
             out.role = ui_access::ElementRole::button;
             out.rect = mode_button_rect(false);
             out.supports_invoke = true;
             return true;
         case a11y_close:
+            out.automation_id = L"osk.close";
             out.name = ui::text("common.close", L"Close");
             out.role = ui_access::ElementRole::button;
             out.rect = close_rect();
@@ -511,20 +524,32 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
 
         switch (flat) {
         case special_shift:
+            out.automation_id = L"osk.key.shift";
             out.name = ui::text("osk.key.shift", L"Shift");
             return true;
         case special_space:
+            out.automation_id = L"osk.key.space";
             out.name = ui::text("osk.key.space", L"Space");
             return true;
         case special_backspace:
+            out.automation_id = L"osk.key.backspace";
             out.name = ui::text("osk.key.backspace", L"Backspace");
             return true;
         case special_enter:
+            out.automation_id = L"osk.key.enter";
             out.name = ui::text("osk.key.enter", L"Enter");
             return true;
-        default:
+        default: {
+            const int row = flat / 10;
+            const int column = flat % 10;
+            const wchar_t key = letter_rows[static_cast<std::size_t>(row)]
+                                           [static_cast<std::size_t>(column)]
+                                               .base;
+            out.automation_id = L"osk.key.";
+            out.automation_id.push_back(key);
             out.name = key_label(flat);
             return true;
+        }
         }
     }
 

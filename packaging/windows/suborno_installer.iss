@@ -49,7 +49,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 UninstallDisplayName={#MyAppName}
-UninstallDisplayIcon={app}\Suborno.exe
+UninstallDisplayIcon={app}\SubornoStandalone.exe
 OutputDir=Output
 OutputBaseFilename={#MyOutputName}
 SetupIconFile={#MyBuildDir}\suborno.ico
@@ -58,14 +58,11 @@ VersionInfoDescription=Suborno Windows Application Setup
 VersionInfoProductName=Suborno
 VersionInfoCompany={#MyAppPublisher}
 LicenseFile=..\..\THIRD_PARTY_NOTICES.md
-; Per-machine installation is REQUIRED: the TSF text service is registered
-; machine-wide (regsvr32 into HKCR, {commonappdata} shared tree), which only
-; an elevated installation can do. User settings stay strictly per-user —
-; the application writes only under the running user's RoamingAppData
-; (SHGetKnownFolderPath FOLDERID_RoamingAppData), never a shared or
-; installer-context location. Inno's "per-user areas used with admin"
-; warning refers to the per-user Quick Launch icon below; it affects only
-; the installing user's own shortcuts, which is the intended behavior.
+; The production typing path is the standalone keyboard-hook host. It does
+; not register a TSF language profile, does not modify Windows input languages,
+; and does not require the Bengali language pack or Win+Space. Administrator
+; rights are retained only for the existing per-machine Program Files and
+; ProgramData resource locations; user settings remain in the user's profile.
 PrivilegesRequired=admin
 ArchitecturesAllowed={#MyArchitecturesAllowed}
 
@@ -79,13 +76,15 @@ WizardStyle=modern
 Uninstallable=yes
 UsePreviousAppDir=no
 CloseApplications=yes
-AppMutex=Local\Suborno.Desktop.Application
+AppMutex=Local\Suborno.Standalone.SingleInstance
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#MyBuildDir}\Release\Suborno.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\Release\SubornoStandalone.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\assets\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; The About dialog opens LICENSE and THIRD_PARTY_NOTICES.md from the
 ; installation directory, and Documentation points at the README on the web;
@@ -98,7 +97,6 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; files only ENABLES the Bangla UI — it can never break the English one.
 Source: "..\..\data\i18n\en\ui.json"; DestDir: "{app}\data\i18n\en"; Flags: ignoreversion
 Source: "..\..\data\i18n\bn\ui.json"; DestDir: "{app}\data\i18n\bn"; Flags: ignoreversion
-Source: "{#MyBuildDir}\Release\suborno_windows_tsf.dll"; DestDir: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Flags: ignoreversion
 ; legacy reference IME compatibility data: the phonetic autocorrect dictionary and the
 ; Khipro mim layout specification. The engines load them from the shared
 ; data tree first (then the per-user override paths, then these bundled
@@ -116,15 +114,11 @@ Name: "quicklaunchicon"; Description: "Create a &Quick Launch shortcut"; GroupDe
 [Dirs]
 Name: "{commonappdata}\Suborno"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\assets\fonts"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\themes"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons\layouts"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\dictionaries"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\layouts"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Permissions: users-readexec
 
 [InstallDelete]
 Type: files; Name: "{app}\suborno_windows_tsf.dll"
@@ -141,18 +135,12 @@ Type: files; Name: "{app}\ucrtbase.dll"
 Type: files; Name: "{app}\api-ms-win-crt-*.dll"
 
 [Icons]
-Name: "{group}\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"
-Name: "{autodesktop}\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"; Tasks: desktopicon
-Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"; Tasks: quicklaunchicon
+Name: "{group}\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"
+Name: "{autodesktop}\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"; Tasks: desktopicon
+Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Suborno"; Filename: "{app}\SubornoStandalone.exe"; IconFilename: "{app}\SubornoStandalone.exe"; Tasks: quicklaunchicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
-[UninstallRun]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterSubornoTsf"
-
 [UninstallDelete]
-Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"
-Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf"
-Type: dirifempty; Name: "{commonappdata}\Suborno\components"
 
 [Run]
 ; runasoriginaluser: launch the app in the ORIGINAL (usually non-elevated)
@@ -160,9 +148,13 @@ Type: dirifempty; Name: "{commonappdata}\Suborno\components"
 ; then creates the settings tree under the actual end user's profile — with
 ; separate admin credentials this is a DIFFERENT account than the installer's
 ; — and never inside an administrator's profile.
-Filename: "{app}\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait runasoriginaluser skipifsilent
+Filename: "{app}\SubornoStandalone.exe"; Description: "Launch Suborno (no Bengali language pack)"; Flags: postinstall nowait runasoriginaluser skipifsilent
 
 [Code]
+
+var
+  PreviousStartupEnabled: Boolean;
+  PreviousStartupCommand: String;
 
 function ExtractUninstallerPath(const CommandLine: String): String;
 var
@@ -196,6 +188,26 @@ var
   ResultCode: Integer;
 begin
   Result := '';
+
+  // Preserve an existing sign-in preference before the previous installer
+  // is removed. The old command may point at Suborno.exe or the earlier
+  // SubornoStandalone.exe per-user helper; the new package always targets
+  // the installed standalone host.
+  PreviousStartupCommand := '';
+  PreviousStartupEnabled := RegQueryStringValue(
+    HKEY_CURRENT_USER,
+    'Software\Microsoft\Windows\CurrentVersion\Run',
+    'Suborno',
+    PreviousStartupCommand
+  );
+  if not PreviousStartupEnabled then begin
+    PreviousStartupEnabled := RegQueryStringValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone',
+      PreviousStartupCommand
+    );
+  end;
 
   PreviousUninstallerKey :=
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' +
@@ -242,6 +254,42 @@ begin
 
     Result :=
       'The previous Suborno installation could not be removed for upgrade.';
+  end;
+end;
+
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  StandalonePath: String;
+begin
+  if (CurStep = ssPostInstall) and PreviousStartupEnabled then begin
+    StandalonePath := ExpandConstant('{app}\SubornoStandalone.exe');
+    if not RegWriteStringValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'Suborno',
+      '"' + StandalonePath + '"'
+    ) then begin
+      RaiseException(
+        'Suborno could not preserve the Start with Windows preference for its standalone typing host.'
+      );
+    end;
+
+    // Retire the old per-user helper's Run value so Windows cannot launch
+    // both the former LocalAppData host and this Program Files installation.
+    if RegValueExists(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone'
+    ) and not RegDeleteValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'SubornoStandalone'
+    ) then begin
+      RaiseException(
+        'Suborno could not remove the legacy standalone sign-in launch preference.'
+      );
+    end;
   end;
 end;
 
@@ -311,106 +359,6 @@ begin
 end;
 
 
-function StripSurroundingQuotes(const Value: String): String;
-begin
-  Result := Trim(Value);
-
-  if (Length(Result) >= 2) and
-     (Result[1] = '"') and
-     (Result[Length(Result)] = '"') then begin
-
-    Result := Copy(Result, 2, Length(Result) - 2);
-  end;
-end;
-
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ResultCode: Integer;
-  ExistingDll: String;
-  SharedDll: String;
-  RegisteredDll: String;
-begin
-
-  if CurStep = ssInstall then begin
-
-    ExistingDll :=
-      ExpandConstant('{app}\suborno_windows_tsf.dll');
-
-    SharedDll :=
-      ExpandConstant(
-        '{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll'
-      );
-
-    if RegQueryStringValue(
-      {#MyClassesRegistryRoot},
-      'CLSID\{E1CC38E7-F986-4371-BA1D-A527CA600677}\InprocServer32',
-      '',
-      RegisteredDll
-    ) then begin
-
-      RegisteredDll :=
-        StripSurroundingQuotes(RegisteredDll);
-
-      if CompareText(RegisteredDll, ExistingDll) = 0 then begin
-
-        if not Exec(
-          ExpandConstant('{sys}\regsvr32.exe'),
-          '/s /u "' + ExistingDll + '"',
-          '',
-          SW_HIDE,
-          ewWaitUntilTerminated,
-          ResultCode
-        ) or (ResultCode <> 0) then begin
-
-          RaiseException(
-            'Unable to unregister the previous Suborno TSF input service.'
-          );
-        end;
-
-      end else if CompareText(RegisteredDll, SharedDll) = 0 then begin
-
-        if not Exec(
-          ExpandConstant('{sys}\regsvr32.exe'),
-          '/s /u "' + SharedDll + '"',
-          '',
-          SW_HIDE,
-          ewWaitUntilTerminated,
-          ResultCode
-        ) or (ResultCode <> 0) then begin
-
-          RaiseException(
-            'Unable to unregister the existing Suborno TSF input service.'
-          );
-        end;
-      end;
-    end;
-  end;
-
-
-  if CurStep = ssPostInstall then begin
-
-    if not Exec(
-      ExpandConstant('{sys}\regsvr32.exe'),
-      '/s "' +
-      ExpandConstant(
-        '{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll'
-      ) +
-      '"',
-      '',
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode
-    ) or (ResultCode <> 0) then begin
-
-      RaiseException(
-        'Unable to register the Suborno TSF input service.'
-      );
-    end;
-  end;
-end;
-
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   SharedDirectory: String;
@@ -435,6 +383,21 @@ begin
         );
       end;
 
+      // Remove the legacy standalone helper's old auto-start value too.
+      if RegValueExists(
+        HKEY_CURRENT_USER,
+        'Software\Microsoft\Windows\CurrentVersion\Run',
+        'SubornoStandalone'
+      ) and not RegDeleteValue(
+        HKEY_CURRENT_USER,
+        'Software\Microsoft\Windows\CurrentVersion\Run',
+        'SubornoStandalone'
+      ) then begin
+        RaiseException(
+          'Unable to remove the legacy SubornoStandalone sign-in launch preference.'
+        );
+      end;
+
       SharedDirectory :=
         ExpandConstant('{commonappdata}\Suborno');
 
@@ -445,7 +408,6 @@ begin
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets\fonts');
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets\themes');
       RemoveDirectoryIfEmpty(SharedDirectory + '\assets');
-      RemoveDirectoryIfEmpty(SharedDirectory + '\components');
       RemoveDirectoryIfEmpty(SharedDirectory);
     end;
   end;

@@ -15,16 +15,16 @@
     "menu.updates": "আপডেট খোঁজুন…",
     "menu.documentation": "ডকুমেন্টেশন",
     "menu.clear_learnt": "শেখা শব্দ মুছুন…",
-    "menu.enable": "উইন্ডোজে সুবর্ণ সক্রিয় করুন",
-    "menu.disable": "উইন্ডোজে সুবর্ণ নিষ্ক্রিয় করুন",
     "menu.uninstall": "সুবর্ণ আনইনস্টল করুন",
     "menu.show_topbar": "টপবার দেখান",
     "menu.font": "ফন্ট",
     "menu.font_system_default": "সিস্টেম ডিফল্ট",
+    "action.more": "আরও",
+    "action.power": "পাওয়ার",
     "mode.toggle": "ইংরেজি/বাংলা বদল",
     "tooltip.layout": "কীবোর্ড লেআউট পরিবর্তন করুন",
-    "tooltip.settings": "সেটিংস, ফন্ট এবং আরও অনেক কিছু",
-    "tooltip.tray": "সিস্টেম ট্রে-তে পাঠান বা বন্ধ করুন",
+    "tooltip.more": "সেটিংস ও অন্যান্য টুল খুলুন",
+    "tooltip.power": "সিস্টেম ট্রে বা অ্যাপ বন্ধের বিকল্প",
     "tooltip.toggle": "ইংরেজি ও বাংলার মধ্যে পরিবর্তন করুন"
   },
   "settings": {
@@ -102,17 +102,14 @@
     "hint.encoding": "আউটপুট এনকোডিং, এবং উইন্ডোজের ইনপুট ভাষা।",
     "preferred_encoding.unicode": "ইউনিকোড (প্রস্তাবিত)",
     "preferred_encoding.ansi": "বিজয় ANSI (লিগ্যাসি)",
-    "input.change_locale_to_bn_bd_when_layout_not_english": "বাংলা লেআউটে ইনপুট ভাষা bn-BD হবে",
     "input.disable_encoding_shortcut": "এনকোডিং টগল শর্টকাট বন্ধ (Ctrl+Alt+E)",
     "section.compatibility": "সামঞ্জস্যতা",
     "hint.compatibility": "লিগ্যাসি ফনেটিক কিবোর্ডের সঙ্গে শেয়ার করা টাইপিং আচরণ।",
     "input.phonetic_correction": "ফনেটিক অটো কারেকশন",
     "input.traditional_typing_style": "ঐতিহ্যবাহী টাইপিং স্টাইল",
-    "status.enabled": "উইন্ডোজের ইনপুট পদ্ধতিতে সুবর্ণ সক্রিয় আছে। বর্তমান লেআউট: {layout}।",
-    "status.disabled": "উইন্ডোজের ইনপুট পদ্ধতিতে সুবর্ণ নিষ্ক্রিয় আছে। বর্তমান লেআউট: {layout}।",
-    "status.unavailable": "উইন্ডোজের ইনপুট অবস্থা জানা যাচ্ছে না (কোড {code})।",
     "status.word_enabled": "সক্রিয়",
-    "status.word_disabled": "নিষ্ক্রিয়"
+    "status.word_disabled": "নিষ্ক্রিয়",
+    "status.standalone_ready": "স্ট্যান্ডঅ্যালোন টাইপিং প্রস্তুত। বাংলা ইনপুট চালু বা বন্ধ করতে Ctrl+Alt+B চাপুন। বর্তমান লেআউট: {layout}।"
   },
   "about": {
     "dialog.title": "সুবর্ণ সম্পর্কে",
@@ -141,10 +138,9 @@
     "font_changed": "ফন্ট: {font}",
     "encoding_unicode": "এনকোডিং: ইউনিকোড",
     "encoding_bijoy": "এনকোডিং: বিজয় ANSI",
-    "profile_enabled": "সুবর্ণ উইন্ডোজে সক্রিয় হয়েছে",
-    "profile_disabled": "সুবর্ণ উইন্ডোজে নিষ্ক্রিয় হয়েছে",
     "learnt_cleared": "শেখা শব্দ মুছে ফেলা হয়েছে",
-    "language_changed": "ইন্টারফেসের ভাষা বদলে গেছে"
+    "language_changed": "ইন্টারফেসের ভাষা বদলে গেছে",
+    "hotkey_conflict": "উইন্ডোজ এক বা একাধিক কীবোর্ড শর্টকাট নিবন্ধন করতে পারেনি। সেটিংস থেকে অন্য শর্টকাট নির্বাচন করুন।"
   },
   "error": {
     "code_line": "ত্রুটি: {code}",
@@ -162,13 +158,10 @@
     "clear_learnt_failed": "সুবর্ণ শেখা শব্দগুলো মুছতে পারেনি।",
     "settings_save_failed": "সুবর্ণ সেটিংস সংরক্ষণ করতে পারেনি।",
     "startup_pref_failed": "সুবর্ণ সাইন-ইনে চালু হওয়ার পছন্দটি হালনাগাদ করতে পারেনি।",
-    "profile_refresh_after_save": "সেটিংস সংরক্ষিত হয়েছে, তবে উইন্ডোজ সক্রিয় প্রোফাইলটি রিফ্রেশ করতে পারেনি।",
     "font_save_failed": "নির্বাচিত ফন্ট সংরক্ষণ করা যায়নি।",
     "encoding_switch_failed": "সুবর্ণ টেক্সট এনকোডিং বদলাতে পারেনি।",
     "layout_save_failed": "নির্বাচিত কীবোর্ড লেআউট সংরক্ষণ করা যায়নি।",
-    "profile_refresh_after_layout": "লেআউট সংরক্ষিত হয়েছে, তবে উইন্ডোজ সক্রিয় প্রোফাইলটি রিফ্রেশ করতে পারেনি।",
     "uninstall_open_failed": "উইন্ডোজের আনইনস্টল অপশনগুলো খুলতে পারেনি।",
-    "profile_toggle_failed": "সুবর্ণের উইন্ডোজ ইনপুট-পদ্ধতির অবস্থা হালনাগাদ করা যায়নি।",
     "osk_create_failed": "সুবর্ণ অন-স্ক্রিন কীবোর্ডটি খুলতে পারেনি।"
   },
   "confirm": {

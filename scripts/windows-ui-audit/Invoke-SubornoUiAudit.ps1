@@ -557,6 +557,14 @@ function Try-GetElementSnapshot {
     }
     try {
         $cur = $El.Current
+        if ($null -eq $cur.NativeWindowHandle) {
+            return [pscustomobject]@{
+                Success  = $false
+                Category = 'ElementUnavailable'
+                Error    = 'The stale UIA fragment no longer exposes its native window handle.'
+            }
+        }
+        $nativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
         return [pscustomobject]@{
             Success            = $true
             Name               = [string]$cur.Name
@@ -566,7 +574,7 @@ function Try-GetElementSnapshot {
             IsEnabled          = [bool]$cur.IsEnabled
             IsOffscreen        = [bool]$cur.IsOffscreen
             ProcessId          = [int]$cur.ProcessId
-            NativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
+            NativeWindowHandle = $nativeWindowHandle
             Category           = ''
             Error              = ''
         }
@@ -1472,7 +1480,7 @@ $checkboxPages = @(
     @{ Page = 'sidebar.general'; Ids = @('action.remember-layout', 'action.start-with-windows') },
     @{ Page = 'sidebar.interface'; Ids = @('action.show-candidate-window', 'action.next-word-prediction', 'action.candidate-fixed-height', 'action.sliding-effect', 'action.follow-caret', 'action.follow-mouse', 'action.use-os-default-font') },
     @{ Page = 'sidebar.topbar'; Ids = @('action.idle-dimming', 'action.remember-topbar-position') },
-    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut') }
+    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.disable-encoding-shortcut', 'action.phonetic-correction', 'action.typing-style') }
 )
 foreach ($group in $checkboxPages) {
     if (-not (Select-SettingsPage $settings $group.Page)) {
@@ -1516,6 +1524,22 @@ foreach ($group in $checkboxPages) {
         }
         Add-Result "CHK-$id-toggle" "state changed $before -> opposite" "$before -> $after" $changed
     }
+}
+
+# Last Input controls must remain visible above the fixed Save/Cancel footer.
+# This catches page content that is painted outside the settings surface.
+if (Select-SettingsPage $settings 'sidebar.input') {
+    $phonetic = Try-FindById $settings 'action.phonetic-correction'
+    $typingStyle = Try-FindById $settings 'action.typing-style'
+    $save = Try-FindById $settings 'action.save'
+    $phoneticSnapshot = Try-GetElementSnapshot $phonetic
+    $typingSnapshot = Try-GetElementSnapshot $typingStyle
+    $saveSnapshot = Try-GetElementSnapshot $save
+    $inputBottomVisible = $phoneticSnapshot.Success -and $typingSnapshot.Success -and $saveSnapshot.Success -and (-not $phoneticSnapshot.IsOffscreen) -and (-not $typingSnapshot.IsOffscreen) -and ($typingSnapshot.BoundingRectangle.Bottom -le $saveSnapshot.BoundingRectangle.Top)
+    $inputBottomDetails = "phonetic=$($phoneticSnapshot.Success) typing=$($typingSnapshot.Success) typingBottom=$($typingSnapshot.BoundingRectangle.Bottom) saveTop=$($saveSnapshot.BoundingRectangle.Top)"
+    Add-Result 'INPUT-bottom-controls-visible' 'both trailing Input checkboxes are visible and do not overlap the fixed footer' $inputBottomDetails $inputBottomVisible
+} else {
+    Add-Result 'INPUT-bottom-controls-visible' 'Input page active for trailing control visibility check' $script:lastUiaError $false
 }
 
 # 3) Dropdowns across pages: Assert -> Expand -> Enumerate -> Select option & verify -> Restore -> Collapse
@@ -2022,6 +2046,11 @@ if ($null -ne $about) {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'AboutButtons' -Exception $_.Exception
     }
     Add-Result 'ABT-buttons' '>=5 buttons exposed' ("$btnCount buttons" + $(if ($btnCount -lt 5 -and $script:lastUiaError -ne '') { " ($script:lastUiaError)" } else { '' })) ($btnCount -ge 5) $shotAbout
+
+    $aboutIds = @('about.updates', 'about.documentation', 'about.license', 'about.open_source_notices', 'about.close')
+    $missingAboutIds = @($aboutIds | Where-Object { $null -eq (Try-FindById $about $_) })
+    Add-Result 'ABT-stable-ids' 'all five semantic About AutomationIds are present' ("found=$($aboutIds.Count - $missingAboutIds.Count)/5 missing=$($missingAboutIds -join ',')") ($missingAboutIds.Count -eq 0) $shotAbout
+
     $aboutSnap = Try-GetElementSnapshot $about
     if ($aboutSnap.Success -and $aboutSnap.NativeWindowHandle -ne [IntPtr]::Zero) {
         [void][Suborno.Audit.Native]::SendMessage($aboutSnap.NativeWindowHandle, $wmClose, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -2051,6 +2080,23 @@ if ($null -ne $osk) {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskKeys' -Exception $_.Exception
     }
     Add-Result 'OSK-elements' '36 invokable elements' ("$keyCount buttons" + $(if ($keyCount -lt 36 -and $script:lastUiaError -ne '') { " ($script:lastUiaError)" } else { '' })) ($keyCount -ge 36) $shotOsk
+
+    $oskAutomationIds = @()
+    try {
+        foreach ($button in $keys) {
+            $buttonId = [string]$button.Current.AutomationId
+            if (-not [string]::IsNullOrWhiteSpace($buttonId)) {
+                $oskAutomationIds += $buttonId
+            }
+        }
+    } catch {
+        $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskAutomationIds' -Exception $_.Exception
+    }
+    $uniqueOskIds = @($oskAutomationIds | Sort-Object -Unique)
+    $expectedOskIds = @('osk.mode.english', 'osk.mode.bangla', 'osk.close', 'osk.key.shift', 'osk.key.space', 'osk.key.backspace', 'osk.key.enter', 'osk.key.q')
+    $missingOskIds = @($expectedOskIds | Where-Object { $uniqueOskIds -notcontains $_ })
+    $oskIdsOk = ($keyCount -ge 36) -and ($oskAutomationIds.Count -eq $keyCount) -and ($uniqueOskIds.Count -eq $keyCount) -and ($missingOskIds.Count -eq 0)
+    Add-Result 'OSK-stable-ids' 'every OSK button has one unique stable semantic AutomationId' ("buttons=$keyCount nonEmpty=$($oskAutomationIds.Count) unique=$($uniqueOskIds.Count) missing=$($missingOskIds -join ',')") $oskIdsOk $shotOsk
 } else {
     Add-Result 'OSK-open' 'OSK window opened via WM_COMMAND menu_osk' "NOT OPEN ($script:lastUiaError)" $false
 }
@@ -2067,6 +2113,206 @@ if ($null -ne $topbar) {
         $el = Try-FindById $topbar $zone
         [void](Assert-Element "TOP-$zone" $el $topbar 'Button')
     }
+
+    # Exercise the mode icon with real desktop mouse input, then restore the
+    # original layout. Element existence alone is not an interaction test.
+    $layoutBefore = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+    $modeClick = Invoke-MouseClickCenter -Id 'TOP-zone.mode' -ContainerWindow $topbar -AutomationId 'zone.mode' -ProcessId $process.Id
+    $modeChanged = $false
+    $modeChangedName = ''
+    if ($modeClick -eq 'OK' -and $layoutBefore.Success) {
+        $modeWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($modeWatch.ElapsedMilliseconds -lt 2500) {
+            $currentLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+            if ($currentLayout.Success -and $currentLayout.Name -ne $layoutBefore.Name) {
+                $modeChanged = $true
+                $modeChangedName = $currentLayout.Name
+                break
+            }
+            Start-Sleep -Milliseconds 50
+        }
+        $modeWatch.Stop()
+    }
+    $modeRestored = $false
+    $restoreDetails = 'not attempted'
+    if ($modeChanged) {
+        $restoreClick = Invoke-MouseClickCenter -Id 'TOP-zone.mode-restore' -ContainerWindow $topbar -AutomationId 'zone.mode' -ProcessId $process.Id
+        if ($restoreClick -eq 'OK') {
+            $restoreWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($restoreWatch.ElapsedMilliseconds -lt 2500) {
+                $restoredLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                if ($restoredLayout.Success -and $restoredLayout.Name -eq $layoutBefore.Name) {
+                    $modeRestored = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            $restoreWatch.Stop()
+            $restoreDetails = "restore=$modeRestored"
+        } else {
+            $restoreDetails = "restore mouse click=$restoreClick"
+        }
+    }
+    Add-Result 'TOP-zone.mode-invoke' 'real mouse click toggles mode and restores original layout' ("before='$($layoutBefore.Name)' changed-to='$modeChangedName' $restoreDetails") ($modeChanged -and $modeRestored)
+
+    # Layout menu: open it with the real topbar label hit target, select a
+    # different layout using a real pointer click, verify the label changes,
+    # then restore the user's original layout.
+    $layoutBefore = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+    $layoutMenuClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-menu' -ContainerWindow $topbar -AutomationId 'zone.layout' -ProcessId $process.Id
+    $layoutMenu = if ($layoutMenuClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $alternateLayoutItem = $null
+    $alternateLayoutName = ''
+    if ($null -ne $layoutMenu -and $layoutBefore.Success) {
+        for ($menuIndex = 0; $menuIndex -lt 16; $menuIndex++) {
+            $candidate = Try-FindById $layoutMenu ("menu.item.{0}" -f $menuIndex)
+            if ($null -eq $candidate) { break }
+            $candidateSnapshot = Try-GetElementSnapshot $candidate
+            if ($candidateSnapshot.Success -and $candidateSnapshot.Name -ne $layoutBefore.Name) {
+                $alternateLayoutItem = $candidate
+                $alternateLayoutName = $candidateSnapshot.Name
+                break
+            }
+        }
+    }
+    $layoutSelected = $false
+    $layoutRestored = $false
+    $layoutSelectionClick = 'not attempted'
+    $layoutDragCancelled = $false
+    if ($null -ne $alternateLayoutItem) {
+        # A press followed by a release outside the row must not activate it.
+        $cancelItem = Try-FindById $layoutMenu 'menu.item.0'
+        $cancelItemSnapshot = Try-GetElementSnapshot $cancelItem
+        $menuSnapshot = Try-GetElementSnapshot $layoutMenu
+        if ($cancelItemSnapshot.Success -and $menuSnapshot.Success) {
+            $cancelRect = $cancelItemSnapshot.BoundingRectangle
+            $cancelX = [int][math]::Round($cancelRect.X + $cancelRect.Width / 2.0)
+            $cancelY = [int][math]::Round($cancelRect.Y + $cancelRect.Height / 2.0)
+            [void][Suborno.Audit.Native]::SetCursorPos($cancelX, $cancelY)
+            Start-Sleep -Milliseconds 60
+            $cancelDownError = 0
+            $cancelUpError = 0
+            $cancelDownOk = [Suborno.Audit.InputSender]::SendLeftDown([ref]$cancelDownError)
+            Start-Sleep -Milliseconds 70
+            $outsideX = [int][math]::Floor($menuSnapshot.BoundingRectangle.X - 8)
+            $outsideY = [int][math]::Floor($menuSnapshot.BoundingRectangle.Y - 8)
+            [void][Suborno.Audit.Native]::SetCursorPos($outsideX, $outsideY)
+            Start-Sleep -Milliseconds 70
+            $cancelUpOk = [Suborno.Audit.InputSender]::SendLeftUp([ref]$cancelUpError)
+            Start-Sleep -Milliseconds 120
+            $menuStillOpen = $null -ne (Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 200 -PollMs 40 -FallbackRoot $root)
+            $layoutStillSame = (Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')).Name -eq $layoutBefore.Name
+            $layoutDragCancelled = $cancelDownOk -and $cancelUpOk -and $menuStillOpen -and $layoutStillSame
+        }
+        Add-Result 'TOP-zone.layout-drag-cancel' 'pressing a layout item and releasing outside cancels selection while keeping the menu open' ("cancelled=$layoutDragCancelled") $layoutDragCancelled
+        $menuItemId = $alternateLayoutItem.Current.AutomationId
+        $layoutSelectionClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-select' -ContainerWindow $layoutMenu -AutomationId $menuItemId -ProcessId $process.Id
+        if ($layoutSelectionClick -eq 'OK') {
+            $layoutWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($layoutWatch.ElapsedMilliseconds -lt 3000) {
+                $changedLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                if ($changedLayout.Success -and $changedLayout.Name -eq $alternateLayoutName) {
+                    $layoutSelected = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 50
+            }
+            $layoutWatch.Stop()
+        }
+        if ($layoutSelected) {
+            $restoreMenuClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-restore-menu' -ContainerWindow $topbar -AutomationId 'zone.layout' -ProcessId $process.Id
+            $restoreMenu = if ($restoreMenuClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+            if ($null -ne $restoreMenu) {
+                for ($menuIndex = 0; $menuIndex -lt 16; $menuIndex++) {
+                    $candidate = Try-FindById $restoreMenu ("menu.item.{0}" -f $menuIndex)
+                    if ($null -eq $candidate) { break }
+                    $candidateSnapshot = Try-GetElementSnapshot $candidate
+                    if ($candidateSnapshot.Success -and $candidateSnapshot.Name -eq $layoutBefore.Name) {
+                        $restoreItemId = $candidate.Current.AutomationId
+                        $restoreClick = Invoke-MouseClickCenter -Id 'TOP-zone.layout-restore' -ContainerWindow $restoreMenu -AutomationId $restoreItemId -ProcessId $process.Id
+                        if ($restoreClick -eq 'OK') {
+                            $restoreWatch = [System.Diagnostics.Stopwatch]::StartNew()
+                            while ($restoreWatch.ElapsedMilliseconds -lt 3000) {
+                                $restoredLayout = Try-GetElementSnapshot (Try-FindById $topbar 'zone.layout')
+                                if ($restoredLayout.Success -and $restoredLayout.Name -eq $layoutBefore.Name) {
+                                    $layoutRestored = $true
+                                    break
+                                }
+                                Start-Sleep -Milliseconds 50
+                            }
+                            $restoreWatch.Stop()
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+    Add-Result 'TOP-zone.layout-invoke' 'layout label opens its menu, switches a layout, and restores the original layout' ("before='$($layoutBefore.Name)' selected='$alternateLayoutName' switched=$layoutSelected restored=$layoutRestored") ($layoutSelected -and $layoutRestored)
+
+    # The preceding OSK inventory leaves the window open. Close that instance
+    # first because the topbar's OSK command is intentionally a toggle.
+    $preexistingOsk = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 200 -PollMs 40 -FallbackRoot $root
+    $preexistingOskClosed = $true
+    if ($null -ne $preexistingOsk) {
+        $preexistingClose = Try-FindById $preexistingOsk 'osk.close'
+        $preexistingClosePattern = if ($null -ne $preexistingClose) { Invoke-Pattern 'TOP-zone.preexisting-osk-close' $preexistingClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'osk.close' } else { $null }
+        if ($null -ne $preexistingClosePattern -and $preexistingClosePattern.Success) {
+            $preexistingCloseAction = Try-InvokePattern -Pattern $preexistingClosePattern.Pattern -AutomationId 'osk.close' -RuntimeId (Get-RuntimeIdString $preexistingClose) -CurrentPage 'osk'
+            $preexistingOskClosed = $preexistingCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
+        } else {
+            $preexistingOskClosed = $false
+        }
+    }
+
+    # More menu: select the on-screen keyboard entry using real mouse input,
+    # verify the OSK window appears, then close the OSK through its UIA action.
+    $moreClick = Invoke-MouseClickCenter -Id 'TOP-zone.more' -ContainerWindow $topbar -AutomationId 'zone.wrench' -ProcessId $process.Id
+    $moreMenu = if ($moreClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $moreMenuItem = if ($null -ne $moreMenu) { Try-FindById $moreMenu 'menu.item.1' } else { $null }
+    $moreMenuItemClick = 'not attempted'
+    $oskOpenedFromTopbar = $false
+    $oskClosedFromTopbar = $false
+    if ($null -ne $moreMenuItem) {
+        $moreMenuItemClick = Invoke-MouseClickCenter -Id 'TOP-zone.more-osk' -ContainerWindow $moreMenu -AutomationId 'menu.item.1' -ProcessId $process.Id
+        if ($moreMenuItemClick -eq 'OK') {
+            $oskFromMenu = Wait-WindowByClass -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+            $oskOpenedFromTopbar = ($null -ne $oskFromMenu)
+            if ($oskOpenedFromTopbar) {
+                $oskClose = Try-FindById $oskFromMenu 'osk.close'
+                if ($null -ne $oskClose) {
+                    $oskClosePattern = Invoke-Pattern 'TOP-zone.more-osk-close' $oskClose ([System.Windows.Automation.InvokePattern]) -AutomationId 'osk.close'
+                    if ($oskClosePattern.Success) {
+                        $oskCloseAction = Try-InvokePattern -Pattern $oskClosePattern.Pattern -AutomationId 'osk.close' -RuntimeId (Get-RuntimeIdString $oskClose) -CurrentPage 'osk'
+                        $oskClosedFromTopbar = $oskCloseAction.Success -and (Wait-WindowClosed -ClassName 'SubornoOskWindow' -ProcessId $process.Id -TimeoutMs 2000)
+                    }
+                }
+            }
+        }
+    }
+    Add-Result 'TOP-zone.more-invoke' 'More menu opens OSK from the topbar and closes it cleanly' ("priorOskClosed=$preexistingOskClosed menuClick=$moreMenuItemClick oskOpened=$oskOpenedFromTopbar oskClosed=$oskClosedFromTopbar") ($preexistingOskClosed -and $moreClick -eq 'OK' -and $null -ne $moreMenu -and $oskOpenedFromTopbar -and $oskClosedFromTopbar)
+
+    # Power menu: use the first item to hide the topbar to the tray, verify
+    # it becomes invisible, then use the existing second-instance path to
+    # restore it without exiting the audit target.
+    $powerClick = Invoke-MouseClickCenter -Id 'TOP-zone.power' -ContainerWindow $topbar -AutomationId 'zone.close' -ProcessId $process.Id
+    $powerMenu = if ($powerClick -eq 'OK') { Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root } else { $null }
+    $trayItem = if ($null -ne $powerMenu) { Try-FindById $powerMenu 'menu.item.0' } else { $null }
+    $trayClick = 'not attempted'
+    $hiddenToTray = $false
+    $topbarRestored = $false
+    if ($null -ne $trayItem) {
+        $trayClick = Invoke-MouseClickCenter -Id 'TOP-zone.power-tray' -ContainerWindow $powerMenu -AutomationId 'menu.item.0' -ProcessId $process.Id
+        if ($trayClick -eq 'OK') {
+            Start-Sleep -Milliseconds 150
+            $visibleTopbar = Find-NativeWindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -RequireVisible
+            $hiddenToTray = ($visibleTopbar -eq [IntPtr]::Zero)
+            [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmSecondInstanceShowTopbar, [IntPtr]::Zero, [IntPtr]::Zero)
+            $restoredTopbarWindow = Wait-WindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+            $topbarRestored = ($null -ne $restoredTopbarWindow)
+        }
+    }
+    Add-Result 'TOP-zone.power-invoke' 'Power menu hides to tray and the second-instance restore path shows the topbar' ("menuClick=$trayClick hidden=$hiddenToTray restored=$topbarRestored") ($powerClick -eq 'OK' -and $null -ne $powerMenu -and $null -ne $trayItem -and $hiddenToTray -and $topbarRestored)
 } else {
     Add-Result 'TOP-open' 'Topbar window opened via second_instance_show_topbar' "NOT OPEN ($script:lastUiaError)" $false
 }

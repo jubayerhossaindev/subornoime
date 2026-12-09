@@ -1,5 +1,5 @@
-# Windows production targets: the TSF text-service DLL and the settings tray
-# application. Requires the MSVC v143 toolset.
+# Windows targets: the standalone production typing host, desktop Settings shell,
+# and legacy TSF development adapter. Requires the MSVC v143 toolset.
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT MSVC_TOOLSET_VERSION STREQUAL "143")
     message(FATAL_ERROR
         "The Windows production target requires the MSVC v143 toolset; "
@@ -97,7 +97,6 @@ add_executable(suborno_app WIN32
     app/toast_window.cpp
     app/topbar.cpp
     app/ui_accessibility.cpp
-    tsf/guids.cpp
 )
 set_target_properties(suborno_app PROPERTIES OUTPUT_NAME "Suborno")
 target_include_directories(suborno_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

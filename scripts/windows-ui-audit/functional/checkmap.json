@@ -44,8 +44,6 @@
     "CHK-action.ignore-caps-lock-toggle": ["SET-N-CHK-02"],
     "CHK-action.number-keys": ["SET-N-CHK-03"],
     "CHK-action.number-keys-toggle": ["SET-N-CHK-03"],
-    "CHK-action.change-locale": ["SET-N-CHK-04"],
-    "CHK-action.change-locale-toggle": ["SET-N-CHK-04"],
     "CHK-action.disable-encoding-shortcut": ["SET-N-CHK-05"],
     "CHK-action.disable-encoding-shortcut-toggle": ["SET-N-CHK-05"],
 
@@ -111,6 +109,27 @@
     "TOP-zone.mode": ["TOP-ZONE-01"],
     "TOP-zone.layout": ["TOP-ZONE-02"],
     "TOP-zone.wrench": ["TOP-ZONE-03"],
-    "TOP-zone.close": ["TOP-ZONE-04"]
+    "TOP-zone.close": ["TOP-ZONE-04"],
+    "CHK-action.phonetic-correction": ["SET-N-CHK-06"],
+    "CHK-action.phonetic-correction-toggle": ["SET-N-CHK-06"],
+    "CHK-action.typing-style": ["SET-N-CHK-07"],
+    "CHK-action.typing-style-toggle": ["SET-N-CHK-07"],
+    "TOP-zone.mode-coords": ["TOP-ZONE-01"],
+    "TOP-zone.mode-restore-coords": ["TOP-ZONE-01"],
+    "TOP-zone.mode-invoke": ["TOP-ZONE-01"],
+    "TOP-zone.layout-menu-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-select-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-restore-menu-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-restore-coords": ["TOP-ZONE-02"],
+    "TOP-zone.layout-invoke": ["TOP-ZONE-02"],
+    "TOP-zone.layout-drag-cancel": ["TOP-ZONE-02"],
+    "TOP-zone.more-coords": ["TOP-ZONE-03"],
+    "TOP-zone.more-osk-coords": ["TOP-ZONE-03"],
+    "TOP-zone.more-invoke": ["TOP-ZONE-03"],
+    "TOP-zone.power-coords": ["TOP-ZONE-04"],
+    "TOP-zone.power-tray-coords": ["TOP-ZONE-04"],
+    "TOP-zone.power-invoke": ["TOP-ZONE-04"],
+    "ABT-stable-ids": ["ABT-BTN-01","ABT-BTN-02","ABT-BTN-03","ABT-BTN-04","ABT-BTN-05"],
+    "OSK-stable-ids": ["OSK-MODE-01","OSK-MODE-02","OSK-KEY-01..30","OSK-KEY-31","OSK-KEY-32","OSK-KEY-33","OSK-KEY-34","OSK-CLOSE-01"]
   }
 }

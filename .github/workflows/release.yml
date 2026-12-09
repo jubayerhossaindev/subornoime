@@ -103,7 +103,7 @@ jobs:
             packaging/windows/Output/Suborno-Setup-x64.exe
             packaging/windows/Output/Suborno-Setup-x64.exe.sha256
             build/windows-msvc/Release/Suborno.exe
-            build/windows-msvc/Release/suborno_windows_tsf.dll
+            build/windows-msvc/Release/SubornoStandalone.exe
             THIRD_PARTY_NOTICES.md
           if-no-files-found: error
           retention-days: 14
@@ -136,22 +136,23 @@ jobs:
           if (-not (Test-Path -LiteralPath $appPath -PathType Leaf)) {
             throw "Desktop executable not found: $appPath"
           }
-          $dllPath = 'build/windows-msvc/Release/suborno_windows_tsf.dll'
-          if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
-            throw "Release DLL not found: $dllPath"
+          $standalonePath = 'build/windows-msvc/Release/SubornoStandalone.exe'
+          if (-not (Test-Path -LiteralPath $standalonePath -PathType Leaf)) {
+            throw "Standalone typing executable not found: $standalonePath"
           }
 
           $notes = @"
           ## Suborno $version
 
-          Native Bengali input method and desktop control application for Windows 10/11 x64.
+          Native Bangla typing application for Windows 10/11 x64. The default typing host is standalone.
 
           ### Includes:
-          - `Suborno.exe` desktop GUI and notification-area integration
-          - Suborno TSF/COM Text Service DLL
+          - `SubornoStandalone.exe` system-wide keyboard hook, Unicode injection, and floating preview
+          - `Suborno.exe` desktop Settings and control application
           - `Suborno-Setup-x64.exe` installer with Desktop and Start Menu shortcuts
-          - Suborno Phonetic, Probhat, and National keyboard layouts
-          - ICU and SQLite statically linked; MSVC runtime statically linked
+          - Supported phonetic and fixed keyboard layouts
+          - Bundled Bangla fonts, ICU and SQLite statically linked; MSVC runtime statically linked
+          - No TSF language-profile registration, Bengali Windows language pack, or Win+Space dependency
           - Third-party notices included with the installed application
 
           ### Installation:
@@ -165,7 +166,7 @@ jobs:
           ### Verification:
           - Built with MSVC v143, Windows SDK, CMake, Visual Studio 17 2022
           - Installer install, shortcut, reinstall, and uninstall smoke tests ran on Windows CI
-          - Interactive Win+Space and live Notepad typing still require manual desktop verification
+          - Ctrl+Alt+B standalone live typing in Notepad and other desktop applications still require manual desktop verification
           "@
 
           # unsigned builds publish as pre-release until release gates G4-G6 pass
@@ -182,7 +183,7 @@ jobs:
             (Resolve-Path -LiteralPath $installerPath).Path
             (Resolve-Path -LiteralPath "$installerPath.sha256").Path
             (Resolve-Path -LiteralPath $appPath).Path
-            (Resolve-Path -LiteralPath $dllPath).Path
+            (Resolve-Path -LiteralPath $standalonePath).Path
             (Resolve-Path -LiteralPath 'THIRD_PARTY_NOTICES.md').Path
           )
           $ghArgs = @('release', 'upload', $tag) + $assets + @('--clobber')

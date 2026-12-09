@@ -12,7 +12,6 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
-#include <msctf.h>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -21,7 +20,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-#include <wil/com.h>
 #include <windowsx.h>
 
 #include "persistence/atomic_file.hpp"
@@ -34,7 +32,6 @@
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
-#include "suborno/platform/windows/tsf/guids.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -47,7 +44,6 @@ constexpr UINT second_instance_show_topbar = WM_APP + 2;
 constexpr UINT a11y_notify_message = WM_APP + 3;
 constexpr UINT layout_hotkey_id = 1;
 constexpr UINT encoding_hotkey_id = 2;
-constexpr LANGID bengali_bangladesh = MAKELANGID(0x45, 0x02);
 constexpr wchar_t startup_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t startup_value[] = L"Suborno";
 // Real web destinations for the About/menus update + documentation entries.
@@ -58,7 +54,6 @@ constexpr wchar_t documentation_url[] =
 
 enum MenuId : UINT {
     menu_open = 2001,
-    menu_toggle_input = 2002,
     menu_open_settings = 2003,
     menu_apps = 2004,
     menu_exit = 2005,
@@ -128,7 +123,6 @@ enum CtrlAction : int {
     action_follow_caret = 21,
     action_follow_mouse = 22,
     action_switching_mode = 23,
-    action_change_locale = 24,
     action_encoding = 25,
     action_disable_encoding_shortcut = 26,
     action_learning = 27,
@@ -158,66 +152,6 @@ constexpr std::array<LayoutOption, 7> layouts{{
     {"probhat", L"Probhat"},
     {"national", L"National"},
 }};
-
-HRESULT get_profiles(wil::com_ptr<ITfInputProcessorProfiles>& profiles) {
-    return ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                              nullptr,
-                              CLSCTX_INPROC_SERVER,
-                              IID_PPV_ARGS(profiles.put()));
-}
-
-HRESULT profile_enabled(bool& enabled) {
-    enabled = false;
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-    BOOL is_enabled = FALSE;
-    result = profiles->IsEnabledLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        &is_enabled);
-    if (SUCCEEDED(result)) {
-        enabled = is_enabled != FALSE;
-    }
-    return result;
-}
-
-HRESULT set_profile_enabled(bool enabled) {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    const HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-    return profiles->EnableLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        enabled ? TRUE : FALSE);
-}
-
-HRESULT refresh_active_profile() {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-
-    LANGID language = 0;
-    GUID profile = GUID_NULL;
-    result = profiles->GetActiveLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, &language, &profile);
-    if (result == S_FALSE) {
-        return S_OK;
-    }
-    if (FAILED(result)) {
-        return result;
-    }
-    return profiles->ActivateLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, language, profile);
-}
 
 HRESULT executable_path(std::wstring& path) {
     // Use heap allocation to avoid stack overflow (C6262)
@@ -290,13 +224,21 @@ HRESULT write_startup_preference(bool enabled) {
             ::RegCloseKey(key);
             return path_result;
         }
-        const std::wstring command = L"\"" + path + L"\" --startup";
+        const std::filesystem::path standalone_path =
+            std::filesystem::path(path).parent_path() / L"SubornoStandalone.exe";
+        std::error_code filesystem_error;
+        if (!std::filesystem::is_regular_file(standalone_path, filesystem_error)) {
+            ::RegCloseKey(key);
+            return HRESULT_FROM_WIN32(filesystem_error ? filesystem_error.value()
+                                                        : ERROR_FILE_NOT_FOUND);
+        }
+        const std::wstring standalone_command = L"\"" + standalone_path.wstring() + L"\"";
         result = ::RegSetValueExW(key,
                                   startup_value,
                                   0,
                                   REG_SZ,
-                                  reinterpret_cast<const BYTE*>(command.c_str()),
-                                  static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+                                  reinterpret_cast<const BYTE*>(standalone_command.c_str()),
+                                  static_cast<DWORD>((standalone_command.size() + 1) * sizeof(wchar_t)));
     } else {
         result = ::RegDeleteValueW(key, startup_value);
         if (result == ERROR_FILE_NOT_FOUND) {
@@ -712,18 +654,23 @@ struct AboutState final : public ui_access::ElementSource {
         out.rect = RECT{sh(design.left), sh(design.top), sh(design.right), sh(design.bottom)};
         switch (index) {
         case 0:
+            out.automation_id = L"about.updates";
             out.name = ui::text("about.check_for_updates", L"Check for Updates");
             return true;
         case 1:
+            out.automation_id = L"about.documentation";
             out.name = ui::text("about.documentation", L"Documentation");
             return true;
         case 2:
+            out.automation_id = L"about.license";
             out.name = ui::text("about.license", L"License (MIT)");
             return true;
         case 3:
+            out.automation_id = L"about.open_source_notices";
             out.name = ui::text("about.open_source_notices", L"Open Source Notices");
             return true;
         default:
+            out.automation_id = L"about.close";
             out.name = ui::text("common.close", L"Close");
             return true;
         }
@@ -1389,8 +1336,6 @@ class Application final : public ui_access::ElementSource {
             return L"follow-mouse";
         case action_switching_mode:
             return L"switching-mode";
-        case action_change_locale:
-            return L"change-locale";
         case action_encoding:
             return L"encoding";
         case action_disable_encoding_shortcut:
@@ -1401,6 +1346,10 @@ class Application final : public ui_access::ElementSource {
             return L"clear-learnt";
         case action_ui_language:
             return L"ui-language";
+        case action_phonetic_correction:
+            return L"phonetic-correction";
+        case action_typing_style:
+            return L"typing-style";
         default:
             return L"unknown";
         }
@@ -1806,6 +1755,7 @@ class Application final : public ui_access::ElementSource {
         setup_topbar();
         setup_osk();
         toast_.create(instance_);  // optional UI: failure just means no toasts
+        show_hotkey_conflict_warning();
 
         MSG message{};
         int message_result = 0;
@@ -2113,7 +2063,7 @@ class Application final : public ui_access::ElementSource {
     static constexpr int sidebar_pill_height = 36;
     static constexpr int title_height = 40;
     static constexpr int window_width = 736;
-    static constexpr int window_height = 620;
+    static constexpr int window_height = 700;
 
     struct UiControl {
         CtrlKind kind = CtrlKind::section_label;
@@ -2227,10 +2177,10 @@ class Application final : public ui_access::ElementSource {
     // press/release logic so the geometry is defined exactly once.
 
     RECT save_button_rect() const noexcept {
-        return design_rect(498, 560, 110, 34);
+        return design_rect(498, 640, 110, 34);
     }
     RECT cancel_button_rect() const noexcept {
-        return design_rect(616, 560, 100, 34);
+        return design_rect(616, 640, 100, 34);
     }
 
     // Draws the keyboard focus ring just outside a control's rectangle.
@@ -2597,13 +2547,6 @@ class Application final : public ui_access::ElementSource {
             input.push_back(std::move(dropdown));
         }
         input.push_back(
-            make_checkbox(action_change_locale,
-                          480,
-                          420,
-                          ui::text("settings.input.change_locale_to_bn_bd_when_layout_not_english",
-                                   L"Switch input language to bn-BD for Bangla layouts"),
-                          staged_.input.change_locale_to_bn_bd_when_layout_not_english));
-        input.push_back(
             make_checkbox(action_disable_encoding_shortcut,
                           508,
                           420,
@@ -2727,9 +2670,6 @@ class Application final : public ui_access::ElementSource {
             break;
         case action_follow_mouse:
             staged_.ui.follow_mouse_pointer_if_caret_tracking_fails = control.checked;
-            break;
-        case action_change_locale:
-            staged_.input.change_locale_to_bn_bd_when_layout_not_english = control.checked;
             break;
         case action_disable_encoding_shortcut:
             staged_.input.disable_encoding_shortcut = control.checked;
@@ -3361,14 +3301,6 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(
-                window_,
-                ui::text("error.profile_refresh_after_save",
-                         L"Settings saved, but Windows could not refresh the active profile."),
-                refresh_result);
-        }
         // Apply everything the shell renders live: theme, language, hotkeys,
 
         // fonts, topbar behavior and its label, and the Windows-facing status
@@ -3394,7 +3326,9 @@ class Application final : public ui_access::ElementSource {
 
         // the toast fires only on the success path (post-save, post-apply).
 
-        if (settings.ui.language != previous_language) {
+        if (layout_hotkey_conflict_ || encoding_hotkey_conflict_) {
+            show_hotkey_conflict_warning();
+        } else if (settings.ui.language != previous_language) {
             show_toast(
                 "toast.language_changed", L"Interface language changed", ToastKind::information);
         } else {
@@ -3604,6 +3538,15 @@ class Application final : public ui_access::ElementSource {
         toast_.show(window_, message.c_str(), kind);
     }
 
+    void show_hotkey_conflict_warning() {
+        if (layout_hotkey_conflict_ || encoding_hotkey_conflict_) {
+            show_toast(
+                "toast.hotkey_conflict",
+                L"Windows could not register one or more keyboard shortcuts. Choose another shortcut in Settings.",
+                ToastKind::warning);
+        }
+    }
+
     // Persists a font picked from the tray menu / topbar menu immediately.
 
     void save_font(const std::wstring& family) {
@@ -3638,6 +3581,7 @@ class Application final : public ui_access::ElementSource {
         if (window_ == nullptr || smoke_test_) {
             return;
         }
+        layout_hotkey_conflict_ = false;
         if (hotkey_registered_) {
             ::UnregisterHotKey(window_, layout_hotkey_id);
             hotkey_registered_ = false;
@@ -3650,7 +3594,8 @@ class Application final : public ui_access::ElementSource {
             ::RegisterHotKey(
                 window_, layout_hotkey_id, binding->modifiers | MOD_NOREPEAT, binding->virtual_key)
             != FALSE;
-        if (!hotkey_registered_) {
+        layout_hotkey_conflict_ = !hotkey_registered_;
+        if (layout_hotkey_conflict_) {
             ::OutputDebugStringW(L"Suborno: layout switching hotkey is already in use.\n");
         }
     }
@@ -3665,6 +3610,7 @@ class Application final : public ui_access::ElementSource {
         if (window_ == nullptr || smoke_test_) {
             return;
         }
+        encoding_hotkey_conflict_ = false;
         if (encoding_hotkey_registered_) {
             ::UnregisterHotKey(window_, encoding_hotkey_id);
             encoding_hotkey_registered_ = false;
@@ -3675,7 +3621,8 @@ class Application final : public ui_access::ElementSource {
         encoding_hotkey_registered_ =
             ::RegisterHotKey(window_, encoding_hotkey_id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'E')
             != FALSE;
-        if (!encoding_hotkey_registered_) {
+        encoding_hotkey_conflict_ = !encoding_hotkey_registered_;
+        if (encoding_hotkey_conflict_) {
             ::OutputDebugStringW(L"Suborno: encoding toggle hotkey is already in use.\n");
         }
     }
@@ -3788,7 +3735,7 @@ class Application final : public ui_access::ElementSource {
 
         // Content panel outline.
 
-        const RECT panel = design_rect(208, 56, 512, 496);
+        const RECT panel = design_rect(208, 56, 512, 576);
         ui::frame_rounded(device_context, panel, ui::theme_separator(), scaled(8));
 
         // Controls.
@@ -3875,7 +3822,8 @@ class Application final : public ui_access::ElementSource {
                 ui::draw_text(device_context,
                               control.description.c_str(),
                               description_rect,
-                              ui::theme_text_inactive());
+                              ui::theme_text_inactive(),
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
             }
             if (message_font_ != nullptr) {
                 ::SelectObject(device_context, message_font_);
@@ -4005,40 +3953,17 @@ class Application final : public ui_access::ElementSource {
     }
 
     void refresh_status() {
-        // The status line reflects the REAL Windows input-method state.
-
-        bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
         const auto layout = std::find_if(layouts.begin(), layouts.end(), [this](const auto& item) {
             return engine_->settings().active_layout_id == item.id;
         });
         const wchar_t* layout_name = layout == layouts.end() ? L"Unknown" : layout->name;
-        if (FAILED(result)) {
-            wchar_t code[16]{};
-            swprintf_s(code, _countof(code), L"0x%08lX", static_cast<unsigned long>(result));
-            status_line_ =
-                ui::format_text(ui::text("settings.status.unavailable",
-                                         L"Windows input status is unavailable (code {code})."),
-                                L"{code}",
-                                code);
-        } else {
-            status_line_ = ui::format_text(
-                enabled
-                    ? ui::text(
-                          "settings.status.enabled",
-                          L"Suborno is enabled in Windows input methods. Current layout: {layout}.")
-                    : ui::text(
-                          "settings.status.disabled",
-                          L"Suborno is disabled in Windows input methods. Current layout: {layout}."),
-                L"{layout}",
-                layout_name);
-        }
-        update_tray_tooltip(enabled, layout_name);
-        // Color + text: the status words carry the meaning, the token color
-
-        // reinforces it (success = enabled, warning = disabled/unavailable).
-
-        status_enabled_ = !FAILED(result) && enabled;
+        status_line_ = ui::format_text(
+            ui::text("settings.status.standalone_ready",
+                     L"Standalone typing is ready. Press Ctrl+Alt+B to toggle Bangla input. Current layout: {layout}."),
+            L"{layout}",
+            layout_name);
+        update_tray_tooltip(layout_name);
+        status_enabled_ = true;
         if (topbar_ != nullptr) {
             topbar_->refresh_layout_label();
         }
@@ -4061,13 +3986,6 @@ class Application final : public ui_access::ElementSource {
                                 L"Could not save the selected keyboard layout."),
                        E_FAIL);
             return;
-        }
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(window_,
-                       ui::text("error.profile_refresh_after_layout",
-                                L"Layout saved, but Windows could not refresh the active profile."),
-                       refresh_result);
         }
         refresh_status();
         if (osk_ != nullptr) {
@@ -4115,29 +4033,6 @@ class Application final : public ui_access::ElementSource {
         }
     }
 
-    void toggle_profile() {
-        bool enabled = false;
-        HRESULT result = profile_enabled(enabled);
-        if (SUCCEEDED(result)) {
-            result = set_profile_enabled(!enabled);
-        }
-        if (FAILED(result)) {
-            show_error(window_,
-                       ui::text("error.profile_toggle_failed",
-                                L"Could not update Suborno's Windows input-method status."),
-                       result);
-            return;
-        }
-        refresh_status();
-        bool enabled_now = false;
-        if (SUCCEEDED(profile_enabled(enabled_now))) {
-            show_toast(
-                enabled_now ? "toast.profile_enabled" : "toast.profile_disabled",
-                enabled_now ? L"Suborno is enabled in Windows" : L"Suborno is disabled in Windows",
-                enabled_now ? ToastKind::success : ToastKind::warning);
-        }
-    }
-
     HRESULT add_tray_icon() {
         tray_data_.cbSize = sizeof(tray_data_);
         tray_data_.hWnd = window_;
@@ -4171,16 +4066,14 @@ class Application final : public ui_access::ElementSource {
         }
     }
 
-    void update_tray_tooltip(bool enabled, const wchar_t* layout) {
+    void update_tray_tooltip(const wchar_t* layout) {
         if (!tray_added_) {
             return;
         }
         tray_data_.uFlags = NIF_TIP;
         swprintf_s(tray_data_.szTip,
                    _countof(tray_data_.szTip),
-                   L"Suborno - %s - %s",
-                   enabled ? ui::text("settings.status.word_enabled", L"enabled")
-                           : ui::text("settings.status.word_disabled", L"disabled"),
+                   L"Suborno Settings - Standalone typing (Ctrl+Alt+B) - %s",
                    layout);
         ::Shell_NotifyIconW(NIM_MODIFY, &tray_data_);
     }
@@ -4208,11 +4101,11 @@ class Application final : public ui_access::ElementSource {
     // right-click and the topbar context menu share it).
 
     void show_tray_menu_at(POINT at) {
-        // Reference tray-menu order (Screenshot_24) mapped onto real Suborno
+        // Reference tray-menu order mapped onto the standalone controls;
 
-        // actions; Enable/Disable and Uninstall are preserved features. The
+        // layout selection, Settings, fonts, OSK, updates, and Uninstall remain
 
-        // same builder backs the topbar right-click context menu.
+        // available. The same builder backs the topbar context menu.
 
         HMENU menu = ::CreatePopupMenu();
         HMENU layouts_menu = ::CreatePopupMenu();
@@ -4229,12 +4122,6 @@ class Application final : public ui_access::ElementSource {
             }
             return;
         }
-        bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
-        const wchar_t* toggle_label =
-            SUCCEEDED(result) && enabled
-                ? ui::text("topbar.menu.disable", L"Disable Suborno in Windows")
-                : ui::text("topbar.menu.enable", L"Enable Suborno in Windows");
         ::AppendMenuW(
             menu, MF_STRING, menu_show_topbar, ui::text("topbar.menu.show_topbar", L"Show Topbar"));
         ::CheckMenuItem(menu,
@@ -4277,7 +4164,6 @@ class Application final : public ui_access::ElementSource {
             menu, MF_STRING, menu_osk, ui::text("topbar.menu.osk", L"On-Screen Keyboard…"));
         ::AppendMenuW(
             menu, MF_STRING, menu_open_settings, ui::text("topbar.menu.settings", L"Settings…"));
-        ::AppendMenuW(menu, MF_STRING, menu_toggle_input, toggle_label);
         ::AppendMenuW(
             menu, MF_STRING, menu_updates, ui::text("topbar.menu.updates", L"Check for Updates…"));
         ::AppendMenuW(menu,
@@ -4351,9 +4237,6 @@ class Application final : public ui_access::ElementSource {
             break;
         case menu_about:
             open_about();
-            break;
-        case menu_toggle_input:
-            toggle_profile();
             break;
         case menu_apps:
             open_uninstall_options();
@@ -4713,6 +4596,8 @@ class Application final : public ui_access::ElementSource {
     bool startup_enabled_ = false;
     bool tray_added_ = false;
     bool hotkey_registered_ = false;
+    bool layout_hotkey_conflict_ = false;
+    bool encoding_hotkey_conflict_ = false;
     UINT taskbar_created_message_ = 0;
     NOTIFYICONDATAW tray_data_{};
     std::unique_ptr<suborno::core::Engine> engine_;

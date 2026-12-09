@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $dumpbin)) {
 
 $binaries = @(
     'build\windows-msvc\Release\Suborno.exe',
-    'build\windows-msvc\Release\suborno_windows_tsf.dll'
+    'build\windows-msvc\Release\SubornoStandalone.exe'
 )
 $forbidden = '^(icu[^\\]*|sqlite3|ucrtbase|vcruntime[^\\]*|msvcp[^\\]*|concrt[^\\]*|vcomp[^\\]*|api-ms-win-crt-[^\\]*)\.dll$'
 foreach ($binary in $binaries) {
