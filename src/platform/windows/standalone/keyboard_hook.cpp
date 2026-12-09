@@ -5,6 +5,15 @@
 
 namespace suborno::platform::windows::standalone {
 
+namespace {
+
+// Identifies physical-key-equivalent input injected by Suborno's OSK in the
+// Settings process. Other injected input, including our own Unicode commits,
+// is ignored to prevent feedback loops.
+constexpr ULONG_PTR osk_injected_key_tag = 0x534F534BUL;
+
+}  // namespace
+
 KeyboardHook* KeyboardHook::active_ = nullptr;
 
 KeyboardHook::~KeyboardHook() {
@@ -107,9 +116,11 @@ HookKeyInput KeyboardHook::classify(std::uint16_t vk, std::uint16_t scan_code) c
 }
 
 LRESULT KeyboardHook::handle_key_down(const KBDLLHOOKSTRUCT& info) noexcept {
-    // Our own injected traffic — never re-enter the policy.
-
-    if ((info.flags & LLKHF_INJECTED) != 0) {
+    // Ignore injected traffic from other programs and our own Unicode
+    // commits. Only the explicitly tagged Suborno OSK keystrokes are accepted
+    // as input, so the standalone engine can process OSK clicks without
+    // feeding its own committed text back into the composition policy.
+    if ((info.flags & LLKHF_INJECTED) != 0 && info.dwExtraInfo != osk_injected_key_tag) {
         return pass_key;
     }
 
