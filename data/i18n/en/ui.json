@@ -143,8 +143,6 @@
     "font_changed": "Font: {font}",
     "encoding_unicode": "Encoding: Unicode",
     "encoding_bijoy": "Encoding: Bijoy ANSI",
-    "profile_enabled": "Suborno is enabled in Windows",
-    "profile_disabled": "Suborno is disabled in Windows",
     "learnt_cleared": "Learnt words cleared",
     "language_changed": "Interface language changed",
     "hotkey_conflict": "Windows could not register one or more keyboard shortcuts. Choose another shortcut in Settings."
@@ -165,13 +163,10 @@
     "clear_learnt_failed": "Suborno could not clear the learnt words.",
     "settings_save_failed": "Suborno could not save the settings.",
     "startup_pref_failed": "Suborno could not update the sign-in launch preference.",
-    "profile_refresh_after_save": "Settings saved, but Windows could not refresh the active profile.",
     "font_save_failed": "Could not save the selected font.",
     "encoding_switch_failed": "Suborno could not switch the text encoding.",
     "layout_save_failed": "Could not save the selected keyboard layout.",
-    "profile_refresh_after_layout": "Layout saved, but Windows could not refresh the active profile.",
     "uninstall_open_failed": "Could not open Windows uninstall options.",
-    "profile_toggle_failed": "Could not update Suborno's Windows input-method status.",
     "osk_create_failed": "Suborno could not open the on-screen keyboard."
   },
   "confirm": {
