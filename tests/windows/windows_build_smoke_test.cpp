@@ -187,6 +187,13 @@ TEST(WindowsTsfContractTest, CreatesTheTextServiceAndTracksServerLocks) {
         S_OK);
     key_sink.reset();
 
+    wil::com_ptr<ITfActiveLanguageProfileNotifySink> profile_notify_sink;
+    EXPECT_EQ(service->QueryInterface(
+                  IID_ITfActiveLanguageProfileNotifySink,
+                  reinterpret_cast<void**>(profile_notify_sink.put())),
+              S_OK);
+    profile_notify_sink.reset();
+
     // legacy reference IME parity contract: the four V16-audit-gap interfaces must be
 
     // exposed by the text service.
