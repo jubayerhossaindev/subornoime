@@ -44,8 +44,6 @@
     "CHK-action.ignore-caps-lock-toggle": ["SET-N-CHK-02"],
     "CHK-action.number-keys": ["SET-N-CHK-03"],
     "CHK-action.number-keys-toggle": ["SET-N-CHK-03"],
-    "CHK-action.change-locale": ["SET-N-CHK-04"],
-    "CHK-action.change-locale-toggle": ["SET-N-CHK-04"],
     "CHK-action.disable-encoding-shortcut": ["SET-N-CHK-05"],
     "CHK-action.disable-encoding-shortcut-toggle": ["SET-N-CHK-05"],
 
