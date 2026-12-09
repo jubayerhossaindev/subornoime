@@ -318,6 +318,9 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     }
 
     void send_virtual_key(UINT virtual_key, bool shifted) {
+        constexpr ULONG_PTR injection_tag = static_cast<ULONG_PTR>(
+            suborno::platform::windows::standalone::osk_injected_key_tag);
+
         // Inject a tagged key so the standalone keyboard hook accepts it
 
         // as OSK input and routes it through the same typing controller as a
@@ -339,30 +342,26 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = 0;
-            inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
-                suborno::platform::windows::standalone::osk_injected_key_tag);
+            inputs[count].ki.dwExtraInfo = injection_tag;
             ++count;
         }
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = static_cast<WORD>(::MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC));
-        inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
-                suborno::platform::windows::standalone::osk_injected_key_tag);
+        inputs[count].ki.dwExtraInfo = injection_tag;
         ++count;
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = inputs[count - 1].ki.wScan;
         inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
-        inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
-                suborno::platform::windows::standalone::osk_injected_key_tag);
+        inputs[count].ki.dwExtraInfo = injection_tag;
         ++count;
         if (shifted && virtual_key != VK_SPACE && virtual_key != VK_BACK
             && virtual_key != VK_RETURN) {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
             inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
-            inputs[count].ki.dwExtraInfo = static_cast<ULONG_PTR>(
-                suborno::platform::windows::standalone::osk_injected_key_tag);
+            inputs[count].ki.dwExtraInfo = injection_tag;
             ++count;
         }
         ::SendInput(static_cast<UINT>(count), inputs, sizeof(INPUT));
