@@ -1,5 +1,5 @@
-# Windows production targets: the TSF text-service DLL and the settings tray
-# application. Requires the MSVC v143 toolset.
+# Windows targets: the standalone production typing host, desktop Settings shell,
+# and legacy TSF development adapter. Requires the MSVC v143 toolset.
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT MSVC_TOOLSET_VERSION STREQUAL "143")
     message(FATAL_ERROR
         "The Windows production target requires the MSVC v143 toolset; "
