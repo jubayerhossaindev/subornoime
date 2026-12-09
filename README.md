@@ -214,8 +214,8 @@ The Installer registers the native TSF DLL and its profiles. The Settings
 application controls layout, encoding, candidate behavior and other options.
 
 ```bat
-cmake --build --preset windows-msvc-release --target suborno_app suborno_windows_tsf
-cmake --build --preset windows-msvc-release --target suborno_run_tests
+cmake --build --preset windows-msvc-release --target suborno_app suborno_windows_tsf suborno_unit_tests suborno_integration_tests suborno_windows_tests
+ctest --preset windows-msvc-release --output-on-failure
 ```
 
 Historical optional standalone experiments (not the production typing path):
