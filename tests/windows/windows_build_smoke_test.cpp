@@ -269,7 +269,8 @@ TEST(WindowsTsfContractTest, RegistersSixEnglishUsProfilesWithAnIsolatedTemporar
 
     GUID temporary_class_id = GUID_NULL;
     ASSERT_EQ(::CoCreateGuid(&temporary_class_id), S_OK);
-    ASSERT_FALSE(::IsEqualGUID(temporary_class_id, CLSID_SubornoTextService));
+    ASSERT_FALSE(::IsEqualGUID(temporary_class_id,
+                                   suborno::platform::windows::CLSID_SubornoTextService));
 
     const auto& layout_profiles = suborno::platform::windows::suborno_layout_profiles();
     std::array<suborno::platform::windows::registration::TsfProfileRegistration, 6>
