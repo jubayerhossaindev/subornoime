@@ -80,7 +80,9 @@ struct InputSettings {
     std::string layout_switch_shortcut = "F10";
     bool disable_encoding_shortcut = false;
     bool map_numpad_to_bangla_numbers = true;
-    bool change_locale_to_bn_bd_when_layout_not_english = true;
+    // Retained only to read/write older settings.ini files. TSF layout
+    // profiles are hosted under en-US and never switch the Windows locale.
+    bool change_locale_to_bn_bd_when_layout_not_english = false;
     bool ignore_caps_lock_state_in_bangla = false;
     bool select_candidate_using_number_keys = true;
     TextEncoding preferred_encoding = TextEncoding::unicode;

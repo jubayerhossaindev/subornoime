@@ -26,7 +26,11 @@ automated verification.
 - `src/platform/windows/` is excluded from non-Windows configurations.
   `suborno_windows_tsf` is a native COM in-process server and TSF text service.
   It advises keyboard/thread-manager sinks, manages per-context composition,
-  and uses TSF edit sessions for composition updates and commits.
+  and uses TSF edit sessions for composition updates and commits. Six distinct
+  Suborno layout profiles are registered under English (United States), and
+  ITfActiveLanguageProfileNotifySink maps Windows profile selection back to the
+  matching portable-engine layout. No Bengali Windows language pack is required
+  when the user already has English (United States) installed.
 - WIL is only found and linked for the Windows target. Ubuntu portable targets
   cannot include Windows SDK, COM, TSF, or WIL headers.
 - Windows production configurations fail unless CMake selects MSVC toolset
