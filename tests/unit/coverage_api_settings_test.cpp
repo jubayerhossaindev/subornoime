@@ -532,7 +532,6 @@ TEST(CoverageApiSettings, SettingsEveryKeyAcceptsAValidNonDefaultValue) {
         {"layout_switch_shortcut", "Win+Space"},
         {"disable_encoding_shortcut", "true"},
         {"map_numpad_to_bangla_numbers", "false"},
-        {"change_locale_to_bn_bd_when_layout_not_english", "false"},
         {"ignore_caps_lock_state_in_bangla", "true"},
         {"select_candidate_using_number_keys", "false"},
         {"preferred_encoding", "ansi"},
@@ -590,7 +589,6 @@ TEST(CoverageApiSettings, SettingsEveryKeyAcceptsAValidNonDefaultValue) {
     expected.input.layout_switch_shortcut = "Win+Space";
     expected.input.disable_encoding_shortcut = true;
     expected.input.map_numpad_to_bangla_numbers = false;
-    expected.input.change_locale_to_bn_bd_when_layout_not_english = false;
     expected.input.ignore_caps_lock_state_in_bangla = true;
     expected.input.select_candidate_using_number_keys = false;
     expected.input.preferred_encoding = TextEncoding::ansi;
@@ -630,8 +628,6 @@ TEST(CoverageApiSettings, SettingsEveryKeyAcceptsAValidNonDefaultValue) {
               expected.input.disable_encoding_shortcut);
     EXPECT_EQ(result.settings.input.map_numpad_to_bangla_numbers,
               expected.input.map_numpad_to_bangla_numbers);
-    EXPECT_EQ(result.settings.input.change_locale_to_bn_bd_when_layout_not_english,
-              expected.input.change_locale_to_bn_bd_when_layout_not_english);
     EXPECT_EQ(result.settings.input.ignore_caps_lock_state_in_bangla,
               expected.input.ignore_caps_lock_state_in_bangla);
     EXPECT_EQ(result.settings.input.select_candidate_using_number_keys,

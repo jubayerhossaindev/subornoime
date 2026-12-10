@@ -115,8 +115,6 @@ void expect_settings_equal(const EngineSettings& actual, const EngineSettings& e
     EXPECT_EQ(actual.input.disable_encoding_shortcut, expected.input.disable_encoding_shortcut);
     EXPECT_EQ(actual.input.map_numpad_to_bangla_numbers,
               expected.input.map_numpad_to_bangla_numbers);
-    EXPECT_EQ(actual.input.change_locale_to_bn_bd_when_layout_not_english,
-              expected.input.change_locale_to_bn_bd_when_layout_not_english);
     EXPECT_EQ(actual.input.ignore_caps_lock_state_in_bangla,
               expected.input.ignore_caps_lock_state_in_bangla);
     EXPECT_EQ(actual.input.select_candidate_using_number_keys,
@@ -236,7 +234,6 @@ TEST(SettingsCoverage, RoundTripPreservesThemesFontsAndUiModes) {
                 settings.topbar.remember_position = flip;
                 settings.input.disable_encoding_shortcut = !flip;
                 settings.input.map_numpad_to_bangla_numbers = flip;
-                settings.input.change_locale_to_bn_bd_when_layout_not_english = !flip;
                 settings.input.ignore_caps_lock_state_in_bangla = flip;
                 settings.input.select_candidate_using_number_keys = !flip;
                 const auto loaded =
@@ -273,7 +270,6 @@ TEST(SettingsCoverage, RoundTripPreservesFlippedBoolsAndExactIntegers) {
     settings.topbar.remember_position = false;
     settings.input.disable_encoding_shortcut = true;
     settings.input.map_numpad_to_bangla_numbers = false;
-    settings.input.change_locale_to_bn_bd_when_layout_not_english = false;
     settings.input.ignore_caps_lock_state_in_bangla = true;
     settings.input.select_candidate_using_number_keys = false;
     const auto loaded =
@@ -454,7 +450,6 @@ TEST(SettingsCoverage, LoadRejectsInvalidValueForEachSettingsKey) {
         {"layout_switch_shortcut", "F5"},
         {"disable_encoding_shortcut", "1"},
         {"map_numpad_to_bangla_numbers", "1"},
-        {"change_locale_to_bn_bd_when_layout_not_english", "1"},
         {"ignore_caps_lock_state_in_bangla", "1"},
         {"select_candidate_using_number_keys", "1"},
         {"preferred_encoding", "utf8"},
