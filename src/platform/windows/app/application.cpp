@@ -35,6 +35,7 @@
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -165,56 +166,104 @@ HRESULT get_profiles(wil::com_ptr<ITfInputProcessorProfiles>& profiles) {
 }
 
 HRESULT profile_enabled(bool& enabled) {
-    enabled = false;
+    enabled = true;
+    wil::com_ptr<ITfInputProcessorProfiles> profiles;
+    HRESULT result = get_profiles(profiles);
+    if (FAILED(result)) {
+        enabled = false;
+        return result;
+    }
+
+    for (const auto& profile : suborno::platform::windows::suborno_layout_profiles()) {
+        BOOL is_enabled = FALSE;
+        result = profiles->IsEnabledLanguageProfile(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            suborno::platform::windows::suborno_profile_language_id,
+            *profile.profile_id,
+            &is_enabled);
+        if (FAILED(result)) {
+            enabled = false;
+            return result;
+        }
+        enabled = enabled && is_enabled != FALSE;
+    }
+    return S_OK;
+}
+
+HRESULT set_profile_enabled(bool enabled) {
     wil::com_ptr<ITfInputProcessorProfiles> profiles;
     HRESULT result = get_profiles(profiles);
     if (FAILED(result)) {
         return result;
     }
-    BOOL is_enabled = FALSE;
-    result = profiles->IsEnabledLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::get_suborno_profile_language_id(),
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        &is_enabled);
-    if (SUCCEEDED(result)) {
-        enabled = is_enabled != FALSE;
+
+    const auto& layout_profiles = suborno::platform::windows::suborno_layout_profiles();
+    std::array<BOOL, 6> previous_states{};
+    std::array<bool, 6> changed{};
+    for (std::size_t index = 0; index < layout_profiles.size(); ++index) {
+        result = profiles->IsEnabledLanguageProfile(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            suborno::platform::windows::suborno_profile_language_id,
+            *layout_profiles[index].profile_id,
+            &previous_states[index]);
+        if (FAILED(result)) {
+            return result;
+        }
     }
-    return result;
+
+    const BOOL requested_state = enabled ? TRUE : FALSE;
+    for (std::size_t index = 0; index < layout_profiles.size(); ++index) {
+        if (previous_states[index] == requested_state) {
+            continue;
+        }
+
+        const HRESULT enable_result = profiles->EnableLanguageProfile(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            suborno::platform::windows::suborno_profile_language_id,
+            *layout_profiles[index].profile_id,
+            requested_state);
+        if (FAILED(enable_result)) {
+            HRESULT rollback_result = S_OK;
+            for (std::size_t rollback_index = index; rollback_index > 0; --rollback_index) {
+                const std::size_t changed_index = rollback_index - 1;
+                if (!changed[changed_index]) {
+                    continue;
+                }
+                const HRESULT restore_result = profiles->EnableLanguageProfile(
+                    suborno::platform::windows::CLSID_SubornoTextService,
+                    suborno::platform::windows::suborno_profile_language_id,
+                    *layout_profiles[changed_index].profile_id,
+                    previous_states[changed_index]);
+                if (FAILED(restore_result) && SUCCEEDED(rollback_result)) {
+                    rollback_result = restore_result;
+                }
+            }
+            return FAILED(rollback_result) ? rollback_result : enable_result;
+        }
+        changed[index] = true;
+    }
+    return S_OK;
 }
 
-HRESULT set_profile_enabled(bool enabled) {
+HRESULT activate_profile_for_layout(std::string_view layout_id) {
+    if (layout_id == "english") {
+        return S_OK;
+    }
+    const auto* profile =
+        suborno::platform::windows::find_suborno_profile_for_layout(layout_id);
+    if (profile == nullptr) {
+        return E_INVALIDARG;
+    }
+
     wil::com_ptr<ITfInputProcessorProfiles> profiles;
     const HRESULT result = get_profiles(profiles);
     if (FAILED(result)) {
         return result;
     }
-    return profiles->EnableLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::get_suborno_profile_language_id(),
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        enabled ? TRUE : FALSE);
-}
-
-HRESULT refresh_active_profile() {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-
-    LANGID language = 0;
-    GUID profile = GUID_NULL;
-    result = profiles->GetActiveLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, &language, &profile);
-    if (result == S_FALSE) {
-        return S_OK;
-    }
-    if (FAILED(result)) {
-        return result;
-    }
     return profiles->ActivateLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, language, profile);
+        suborno::platform::windows::CLSID_SubornoTextService,
+        suborno::platform::windows::suborno_profile_language_id,
+        *profile->profile_id);
 }
 
 HRESULT executable_path(std::wstring& path) {
@@ -3323,6 +3372,7 @@ class Application final : public ui_access::ElementSource {
     void save_settings_from_ui() {
         close_active_dropdown();
         const std::string previous_language = engine_->settings().ui.language;
+        const std::string previous_layout = engine_->settings().active_layout_id;
         auto settings = staged_;
         const bool startup_now = settings.general.start_with_windows;
         HRESULT result = write_startup_preference(startup_now);
@@ -3349,13 +3399,16 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(
-                window_,
-                ui::text("error.profile_refresh_after_save",
-                         L"Settings saved, but Windows could not refresh the active profile."),
-                refresh_result);
+        if (settings.active_layout_id != previous_layout) {
+            const HRESULT refresh_result =
+                activate_profile_for_layout(engine_->settings().active_layout_id);
+            if (FAILED(refresh_result)) {
+                show_error(
+                    window_,
+                    ui::text("error.profile_refresh_after_save",
+                             L"Settings saved, but Windows could not refresh the active profile."),
+                    refresh_result);
+            }
         }
         // Apply everything the shell renders live: theme, language, hotkeys,
 
@@ -4050,7 +4103,7 @@ class Application final : public ui_access::ElementSource {
                        E_FAIL);
             return;
         }
-        const HRESULT refresh_result = refresh_active_profile();
+        const HRESULT refresh_result = activate_profile_for_layout(engine_->settings().active_layout_id);
         if (FAILED(refresh_result)) {
             show_error(window_,
                        ui::text("error.profile_refresh_after_layout",

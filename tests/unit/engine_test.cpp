@@ -453,29 +453,60 @@ TEST(EngineTest, EngineConfigPersistsSettingsAndOwnsDictionary) {
     std::filesystem::remove(dictionary_path);
 }
 
-TEST(EngineTest, ReloadsSettingsChangedByTheDesktopSettingsApplication) {
+TEST(EngineTest, ReloadsSharedSettingsBeforeSavingAnActiveProfileChange) {
     const std::filesystem::path settings_path =
-        std::filesystem::temp_directory_path() / "suborno_engine_reload_settings_test.conf";
+        std::filesystem::temp_directory_path() / "suborno_engine_profile_settings_merge_test.conf";
     std::filesystem::remove(settings_path);
 
     suborno::core::EngineConfig config;
     config.settings_path = settings_path;
     {
-        suborno::core::Engine engine(config);
-        ASSERT_EQ(engine.active_layout_id(), "suborno-phonetic");
+        // These instances model the desktop Settings app and a TSF text-service
+        // instance: both own separate Engine objects but share settings.ini.
+        suborno::core::Engine desktop_engine(config);
+        suborno::core::Engine tsf_engine(config);
+        ASSERT_EQ(desktop_engine.active_layout_id(), "suborno-phonetic");
+        ASSERT_EQ(tsf_engine.active_layout_id(), "suborno-phonetic");
 
-        suborno::settings::EngineSettings external = engine.settings();
-        external.active_layout_id = "khipro";
-        external.candidate_limit = 7;
-        external.input.ignore_caps_lock_state_in_bangla = true;
-        ASSERT_EQ(suborno::settings::SettingsStore(settings_path).save(external),
+        suborno::settings::EngineSettings desktop_settings = desktop_engine.settings();
+        desktop_settings.active_layout_id = "khipro";
+        desktop_settings.general.last_bangla_layout_id = "khipro";
+        desktop_settings.candidate_limit = 7;
+        desktop_settings.ui.theme_id = "suborno-light";
+        desktop_settings.ui.show_candidate_window = false;
+        desktop_settings.input.ignore_caps_lock_state_in_bangla = true;
+        desktop_settings.input.layout_switch_shortcut = "F12";
+        ASSERT_EQ(desktop_engine.save_settings(desktop_settings),
                   suborno::settings::SettingsStatus::ok);
 
-        const auto reloaded = engine.reload_settings();
-        ASSERT_EQ(reloaded.status, suborno::settings::SettingsStatus::ok);
-        EXPECT_EQ(engine.active_layout_id(), "khipro");
-        EXPECT_EQ(engine.settings().candidate_limit, 7U);
-        EXPECT_TRUE(engine.settings().input.ignore_caps_lock_state_in_bangla);
+        // The TSF-side profile notification must see the desktop's latest
+        // settings before it saves a profile change; it must not write its
+        // stale in-memory settings snapshot back over the desktop's changes.
+        const auto profile_reload = tsf_engine.reload_settings_if_changed();
+        ASSERT_EQ(profile_reload.status, suborno::settings::SettingsStatus::ok);
+        EXPECT_EQ(tsf_engine.settings().active_layout_id, "khipro");
+        EXPECT_EQ(tsf_engine.settings().candidate_limit, 7U);
+        EXPECT_EQ(tsf_engine.settings().ui.theme_id, "suborno-light");
+        EXPECT_FALSE(tsf_engine.settings().ui.show_candidate_window);
+        EXPECT_TRUE(tsf_engine.settings().input.ignore_caps_lock_state_in_bangla);
+        EXPECT_EQ(tsf_engine.settings().input.layout_switch_shortcut, "F12");
+
+        suborno::settings::EngineSettings profile_settings = tsf_engine.settings();
+        profile_settings.active_layout_id = "probhat";
+        profile_settings.general.last_bangla_layout_id = "probhat";
+        ASSERT_EQ(tsf_engine.save_settings(profile_settings),
+                  suborno::settings::SettingsStatus::ok);
+
+        // The desktop app sees the TSF profile change without losing any of
+        // its unrelated settings.
+        const auto desktop_reload = desktop_engine.reload_settings_if_changed();
+        ASSERT_EQ(desktop_reload.status, suborno::settings::SettingsStatus::ok);
+        EXPECT_EQ(desktop_engine.settings().active_layout_id, "probhat");
+        EXPECT_EQ(desktop_engine.settings().candidate_limit, 7U);
+        EXPECT_EQ(desktop_engine.settings().ui.theme_id, "suborno-light");
+        EXPECT_FALSE(desktop_engine.settings().ui.show_candidate_window);
+        EXPECT_TRUE(desktop_engine.settings().input.ignore_caps_lock_state_in_bangla);
+        EXPECT_EQ(desktop_engine.settings().input.layout_switch_shortcut, "F12");
     }
 
     std::filesystem::remove(settings_path);
@@ -498,6 +529,14 @@ TEST(EngineTest, FallsBackToDefaultsOnCorruptSettingsAndHealsOnNextSave) {
         // fully usable instead of failing.
         EXPECT_EQ(engine.active_layout_id(), "suborno-phonetic");
         ASSERT_NE(engine.create_session(), nullptr);
+
+        // The constructor has already examined this corrupt file. The first
+        // TSF-side profile activation must not treat the same file as a new
+        // external change and fail instead of following the default recovery
+        // contract.
+        const auto initial_profile_reload = engine.reload_settings_if_changed();
+        EXPECT_EQ(initial_profile_reload.status, suborno::settings::SettingsStatus::ok);
+        EXPECT_EQ(engine.active_layout_id(), "suborno-phonetic");
 
         suborno::settings::EngineSettings healed = engine.settings();
         healed.candidate_limit = 9;

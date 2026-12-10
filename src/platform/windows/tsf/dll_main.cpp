@@ -1,3 +1,4 @@
+#include <array>
 #include <memory>
 #include <new>
 #include <string>
@@ -8,6 +9,7 @@
 #include "../registration/tsf_profiles.hpp"
 #include "suborno/platform/windows/tsf/class_factory.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
 #include "suborno/platform/windows/tsf/text_service.hpp"
 
 using namespace suborno::platform::windows;
@@ -60,21 +62,30 @@ _Check_return_ STDAPI DllRegisterServer() {
     if (FAILED(class_result)) {
         return class_result;
     }
-    const HRESULT profile_result = registration::register_tsf_profile(
+
+    std::array<registration::TsfProfileRegistration, 6> profiles{};
+    const auto& layout_profiles = suborno_layout_profiles();
+    for (std::size_t index = 0; index < layout_profiles.size(); ++index) {
+        profiles[index] = {
+            *layout_profiles[index].profile_id,
+            layout_profiles[index].description,
+        };
+    }
+
+    const HRESULT profile_result = registration::register_tsf_profiles(
         CLSID_SubornoTextService,
-        GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        get_suborno_profile_language_id(),
-        L"Suborno (Bengali)",
+        suborno_profile_language_id,
+        profiles,
         std::wstring_view(module_path.get(), static_cast<std::size_t>(path_length)));
     if (FAILED(profile_result)) {
-        registration::unregister_inproc_server(CLSID_SubornoTextService);
+        (void)registration::unregister_inproc_server(CLSID_SubornoTextService);
     }
     return profile_result;
 }
 
 _Check_return_ STDAPI DllUnregisterServer() {
-    const HRESULT profile_result = registration::unregister_tsf_profile(
-        CLSID_SubornoTextService, GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI, get_suborno_profile_language_id());
+    const HRESULT profile_result =
+        registration::unregister_tsf_profiles(CLSID_SubornoTextService);
     const HRESULT class_result = registration::unregister_inproc_server(CLSID_SubornoTextService);
     if (FAILED(profile_result)) {
         return profile_result;

@@ -70,6 +70,12 @@ Engine::Engine(const EngineConfig& config)
     : Engine() {
     if (!config.settings_path.empty()) {
         settings_store_ = std::make_unique<settings::SettingsStore>(config.settings_path);
+        // Baseline the file stamp before loading. A corrupt file is handled by
+        // the existing default-settings recovery contract; it must not be
+        // mistaken for an external edit on the very first TSF profile callback.
+        // Capturing before load also makes a concurrent atomic replacement
+        // visible to reload_settings_if_changed() immediately afterwards.
+        settings_file_stamp_ = settings_store_->file_stamp();
         const settings::SettingsLoadResult result = settings_store_->load();
         if (result.status == settings::SettingsStatus::ok) {
             current_settings_ = result.settings;

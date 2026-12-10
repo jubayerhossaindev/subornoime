@@ -99,7 +99,7 @@ The application is named **Suborno**. The repository and technical project ident
     </td>
     <td>
       <h3>🌐 Encoding, themes and learning</h3>
-      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), a Bengali TSF profile hosted by the current Windows UI language, Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
+      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), six Windows input profiles hosted under English (US), Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
     </td>
   </tr>
 </table>
@@ -199,42 +199,32 @@ Build scripts use one job by default to keep memory use modest. To choose a diff
 
 See the [Ubuntu development guide](docs/development/ubuntu.md) for setup details and optional tooling.
 
-## 🚀 Zero Bengali Language Pack Dependency (TSF + standalone)
+## 🚀 Native TSF — No Bengali Language Pack Required
 
-> Install → run → type Bangla anywhere. **No Bengali language pack, no
-> Win+Space, no language bar** — the classic standalone IME usability model, powered by
-> the same portable engine the TSF IME uses.
+Suborno's production Windows input method is an in-process C++20 COM/TSF
+text-service DLL. It registers six separate keyboard profiles — Suborno
+Phonetic, Classic, Smart, Khipro, Probhat and National — under the existing
+**English (United States)** language entry. The typing engine still generates
+Bangla text; the English language ID only groups the profiles in Windows.
 
-The Windows TSF service is registered under the current user's Windows UI
-language. The Bengali engine and layouts are supplied by Suborno itself, so
-the TSF keyboard does not require a Windows Bengali language pack.
-
-`SubornoStandalone.exe` (target `suborno_standalone`) intercepts keyboard
-input with a `WH_KEYBOARD_LL` hook, transliterates it through `suborno_core`,
-and injects the Bangla text with `SendInput` (Unicode), with a caret-following
-floating preview. Toggle: **Ctrl+Alt+B** (configurable via
-`%APPDATA%\Suborno\standalone.ini`).
-
-The floating preview renders in the **bundled brand font** (Hind Siliguri,
-SIL OFL 1.1) loaded per-process with `AddFontResourceExW(FR_PRIVATE)` — no
-font install, no admin, no language pack. `install_fonts.cmd` optionally
-registers the same bundled faces as per-user fonts (Win10 1809+) so they are
-selectable for the TSF candidate list and visible to every application.
+Users with English (United States) already installed can switch layouts
+directly from Suborno's own Settings, tray, and on-screen keyboard controls;
+those controls activate the corresponding native TSF profile. **Win+Space is
+an optional Windows-native profile selector, not a requirement for typing or
+changing layouts inside Suborno.** Installing a separate Bengali Windows
+language pack or changing the Windows input language to bn-BD is not required.
+The Installer registers the native TSF DLL and its profiles.
 
 ```bat
-cmake --build --preset windows-msvc-release --target suborno_standalone
-verify_zero_dep.cmd       :: 8 acceptance gates + evidence
-install_standalone.cmd    :: HKCU install + autostart (no admin required)
-install_fonts.cmd         :: optional per-user font install for all apps
+cmake --build --preset windows-msvc-release --target suborno_app suborno_windows_tsf suborno_unit_tests suborno_integration_tests suborno_windows_tests
+ctest --preset windows-msvc-release --output-on-failure
 ```
 
-Deep research and architecture decision:
-[docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md](docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md)
-· Usage guide:
-[docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md](docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md)
-· Font bundling:
-[docs/zero-dependency/FONT_BUNDLING_BANGLA.md](docs/zero-dependency/FONT_BUNDLING_BANGLA.md)
-· Runbook: [RUN_GUIDE_ZERO_DEP.md](RUN_GUIDE_ZERO_DEP.md)
+Historical optional standalone experiments (not the production typing path):
+[zero-dependency research](docs/zero-dependency/ZERO_DEP_PLAN_BANGLA.md) ·
+[standalone guide](docs/zero-dependency/STANDALONE_MODE_GUIDE_BANGLA.md) ·
+[font bundling notes](docs/zero-dependency/FONT_BUNDLING_BANGLA.md) ·
+[standalone runbook](RUN_GUIDE_ZERO_DEP.md)
 
 ## 🧪 Tests and verification
 

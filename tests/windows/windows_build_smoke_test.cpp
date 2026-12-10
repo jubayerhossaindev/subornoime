@@ -1,4 +1,5 @@
 #include <Windows.h>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -14,28 +15,14 @@
 #include "suborno/platform/windows/app_paths.hpp"
 #include "suborno/platform/windows/tsf/candidate_list_ui_element.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
+#include "../../src/platform/windows/registration/tsf_profiles.hpp"
 extern "C" __control_entrypoint(DllExport) HRESULT WINAPI DllCanUnloadNow();
 extern "C" _Check_return_ HRESULT WINAPI DllGetClassObject(_In_ REFCLSID class_id,
                                                            _In_ REFIID interface_id,
                                                            _Outptr_ void** object);
-extern "C" HRESULT WINAPI DllRegisterServer();
-extern "C" HRESULT WINAPI DllUnregisterServer();
 
 namespace {
-
-bool is_process_elevated() noexcept {
-    HANDLE token = nullptr;
-    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) {
-        return false;
-    }
-
-    TOKEN_ELEVATION elevation{};
-    DWORD returned_size = 0;
-    const BOOL queried =
-        ::GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &returned_size);
-    ::CloseHandle(token);
-    return queried != FALSE && returned_size == sizeof(elevation) && elevation.TokenIsElevated != 0;
-}
 
 class ComApartment final {
   public:
@@ -276,54 +263,80 @@ TEST(WindowsTsfContractTest, RejectsUnknownClassesAndBalancesServerLocks) {
     EXPECT_EQ(factory->LockServer(FALSE), E_UNEXPECTED);
 }
 
-TEST(WindowsTsfContractTest, RegistersAndUnregistersTheUserUiLanguageHostedBengaliProfile) {
-    if (!is_process_elevated()) {
-        GTEST_SKIP() << "This test performs real Windows COM/TSF registration. "
-                        "Run the test from an elevated terminal to exercise registration.";
-    }
-
+TEST(WindowsTsfContractTest, RegistersSixEnglishUsProfilesWithAnIsolatedTemporaryClassId) {
     ComApartment apartment;
     ASSERT_TRUE(apartment.initialized());
-    EXPECT_NE(suborno::platform::windows::get_suborno_profile_language_id(), 0);
-    EXPECT_EQ(suborno::platform::windows::get_suborno_profile_language_id(),
-              ::GetUserDefaultUILanguage());
 
-    DllUnregisterServer();
-    const HRESULT registered = DllRegisterServer();
-    EXPECT_EQ(registered, S_OK);
+    GUID temporary_class_id = GUID_NULL;
+    ASSERT_EQ(::CoCreateGuid(&temporary_class_id), S_OK);
+    ASSERT_FALSE(::IsEqualGUID(temporary_class_id,
+                                   suborno::platform::windows::CLSID_SubornoTextService));
 
-    if (SUCCEEDED(registered)) {
-        wil::com_ptr<ITfInputProcessorProfiles> profiles;
-        const HRESULT profiles_result = ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                                                           nullptr,
-                                                           CLSCTX_INPROC_SERVER,
-                                                           IID_PPV_ARGS(profiles.put()));
-        EXPECT_EQ(profiles_result, S_OK);
-        if (SUCCEEDED(profiles_result)) {
-            wil::unique_bstr description;
-            const HRESULT description_result = profiles->GetLanguageProfileDescription(
-                suborno::platform::windows::CLSID_SubornoTextService,
-                suborno::platform::windows::get_suborno_profile_language_id(),
-                suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-                description.put());
-            EXPECT_EQ(description_result, S_OK);
-            if (SUCCEEDED(description_result) && description.get() != nullptr) {
-                EXPECT_STREQ(description.get(), L"Suborno (Bengali)");
-                BOOL enabled = FALSE;
-                EXPECT_EQ(profiles->IsEnabledLanguageProfile(
-                              suborno::platform::windows::CLSID_SubornoTextService,
-                              suborno::platform::windows::get_suborno_profile_language_id(),
-                              suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-                              &enabled),
-                          S_OK);
-                EXPECT_NE(enabled, FALSE);
-            } else {
-                ADD_FAILURE() << "The registered language profile has no description.";
-            }
-        }
+    const auto& layout_profiles = suborno::platform::windows::suborno_layout_profiles();
+    std::array<suborno::platform::windows::registration::TsfProfileRegistration, 6>
+        profiles_to_register{};
+    for (std::size_t index = 0; index < layout_profiles.size(); ++index) {
+        profiles_to_register[index] = {
+            *layout_profiles[index].profile_id,
+            layout_profiles[index].description,
+        };
     }
 
-    EXPECT_EQ(DllUnregisterServer(), S_OK);
+    std::array<wchar_t, 32768> module_path{};
+    const DWORD module_path_length =
+        ::GetModuleFileNameW(nullptr, module_path.data(), static_cast<DWORD>(module_path.size()));
+    ASSERT_NE(module_path_length, 0U);
+    ASSERT_LT(module_path_length, static_cast<DWORD>(module_path.size()));
+
+    using suborno::platform::windows::registration::register_tsf_profiles;
+    using suborno::platform::windows::registration::unregister_tsf_profiles;
+    const HRESULT registration_result = register_tsf_profiles(
+        temporary_class_id,
+        suborno::platform::windows::suborno_profile_language_id,
+        profiles_to_register,
+        std::wstring_view(module_path.data(), module_path_length));
+    ASSERT_EQ(registration_result, S_OK);
+
+    struct TemporaryRegistration final {
+        GUID class_id;
+        bool active = true;
+        ~TemporaryRegistration() {
+            if (active) {
+                (void)suborno::platform::windows::registration::unregister_tsf_profiles(class_id);
+            }
+        }
+    } cleanup{temporary_class_id};
+
+    wil::com_ptr<ITfInputProcessorProfiles> profile_manager;
+    ASSERT_EQ(::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
+                                 nullptr,
+                                 CLSCTX_INPROC_SERVER,
+                                 IID_PPV_ARGS(profile_manager.put())),
+              S_OK);
+
+    for (const auto& profile : layout_profiles) {
+        wil::unique_bstr description;
+        const HRESULT description_result = profile_manager->GetLanguageProfileDescription(
+            temporary_class_id,
+            suborno::platform::windows::suborno_profile_language_id,
+            *profile.profile_id,
+            description.put());
+        ASSERT_EQ(description_result, S_OK);
+        ASSERT_NE(description.get(), nullptr);
+        EXPECT_EQ(std::wstring(description.get()), std::wstring(profile.description));
+
+        BOOL enabled = FALSE;
+        EXPECT_EQ(profile_manager->IsEnabledLanguageProfile(
+                      temporary_class_id,
+                      suborno::platform::windows::suborno_profile_language_id,
+                      *profile.profile_id,
+                      &enabled),
+                  S_OK);
+        EXPECT_NE(enabled, FALSE);
+    }
+
+    EXPECT_EQ(unregister_tsf_profiles(temporary_class_id), S_OK);
+    cleanup.active = false;
 }
 
 TEST(CandidateListUIElementTest, SupportsDefaultAndHostDefinedCandidatePages) {
