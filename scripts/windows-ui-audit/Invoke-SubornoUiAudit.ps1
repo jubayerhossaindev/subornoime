@@ -686,6 +686,33 @@ function Try-GetToggleState {
     }
 }
 
+function Try-ReadCapturedToggleState {
+    param(
+        [object] $Pattern,
+        [string] $AutomationId = ''
+    )
+    if ($null -eq $Pattern) {
+        return [pscustomobject]@{ Success = $false; State = ''; Category = 'PatternUnsupported'; Error = 'No live TogglePattern was captured before the page change' }
+    }
+    try {
+        # Read the Current property through the retained COM pattern object.
+        # Asking the AutomationElement for a new pattern after navigation can
+        # resolve through UIA's refreshed pattern cache and report only
+        # PatternUnsupported. A retained pattern exercises the stale provider's
+        # get_ToggleState callback and its generation guard directly.
+        $state = [string]$Pattern.Current.ToggleState
+        return [pscustomobject]@{ Success = $true; State = $state; Pattern = $Pattern; Category = ''; Error = '' }
+    } catch {
+        $cat = Classify-UiaException -Exception $_.Exception -Operation 'TogglePattern.Current.ToggleState'
+        return [pscustomobject]@{
+            Success  = $false
+            State    = ''
+            Category = $cat
+            Error    = Format-UiaDiagnostic -Category $cat -Operation 'TogglePattern.Current.ToggleState' -AutomationId $AutomationId -PatternName 'TogglePattern' -Exception $_.Exception
+        }
+    }
+}
+
 function Try-ExpandCollapseOp {
     param(
         [System.Windows.Automation.ExpandCollapsePattern] $Pattern,
@@ -1393,6 +1420,7 @@ $shellSaveProbe = Try-FindById $settings 'action.save'
 $shellSidebarRidBefore = Get-RuntimeIdString $shellSidebarProbe
 $shellSaveRidBefore = Get-RuntimeIdString $shellSaveProbe
 $generalControlProbe = $null
+$generalControlProbePattern = $null
 $generalControlProbeReady = $false
 $generalControlProbeRid = ''
 
@@ -1431,9 +1459,11 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
             # be stale before the General -> Interface transition under test.
             $generalControlProbe = Try-FindById $settings 'action.remember-layout'
             $generalProbeSnap = Try-GetElementSnapshot $generalControlProbe
-            $generalControlProbeReady = ($null -ne $generalControlProbe) -and $generalProbeSnap.Success
+            $generalProbeToggle = Try-GetToggleState -El $generalControlProbe -AutomationId 'action.remember-layout'
+            $generalControlProbeReady = ($null -ne $generalControlProbe) -and $generalProbeSnap.Success -and $generalProbeToggle.Success
             if ($generalControlProbeReady) {
                 $generalControlProbeRid = Get-RuntimeIdString $generalControlProbe
+                $generalControlProbePattern = $generalProbeToggle.Pattern
             } else {
                 $lifecycleOk = $false
                 $lifecycleNote += "; fresh General page probe unavailable after General navigation (success=$($generalProbeSnap.Success) cat=$($generalProbeSnap.Category) error=$($generalProbeSnap.Error))"
@@ -1456,12 +1486,13 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
                 $lifecycleOk = $false
                 $lifecycleNote += '; old General page probe was not captured from the active General page'
             } else {
-                # Read the old checkbox's TogglePattern state instead of the
-                # generic Current snapshot. Fragment children have no HWND;
-                # a null NativeWindowHandle is valid and is not a stale-element
-                # signal. The pattern callback exercises the provider's
-                # generation check and must return ElementUnavailable.
-                $oldToggleState = Try-GetToggleState -El $generalControlProbe -AutomationId 'action.remember-layout'
+                # Reuse the TogglePattern COM object captured while the
+                # General page was live. This exercises IToggleProvider's
+                # get_ToggleState callback after the page generation changes.
+                # Reacquiring a pattern from the old AutomationElement here
+                # can return PatternUnsupported from UIA's refreshed pattern
+                # metadata without reaching the stale-provider callback.
+                $oldToggleState = Try-ReadCapturedToggleState -Pattern $generalControlProbePattern -AutomationId 'action.remember-layout'
                 if ($oldToggleState.Success -or $oldToggleState.Category -ne 'ElementUnavailable') {
                     $lifecycleOk = $false
                     $lifecycleNote += "; old general control did not become ElementUnavailable (rid=$generalControlProbeRid success=$($oldToggleState.Success) cat=$($oldToggleState.Category) diagnostic=[$($oldToggleState.Error)])"
