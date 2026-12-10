@@ -52,12 +52,15 @@ executable imports and verifies all three locations.
 ## TSF implementation and verification boundary
 
 The DLL implements COM class-factory entry points, registration/unregistration
-for its in-process server and Bengali TSF input profile under the current
-user's Windows UI language, and per-context phonetic composition through TSF
-edit sessions. The Suborno engine generates Bengali text itself,
-so Windows does not need a Bengali language pack. CI tests module loading,
-COM/service creation, server locks, and the registration calls. It also
-compiles the Inno Setup installer.
+for its in-process server and six separate Suborno layout profiles hosted
+under the existing English (United States) language entry. Phonetic, Classic,
+Smart, Khipro, Probhat and National are mapped from Windows profile GUIDs to
+their matching engine layouts through ITfActiveLanguageProfileNotifySink.
+Composition and commits use per-context TSF edit sessions. No separate Bengali
+Windows language pack or bn-BD locale switch is required. CI tests module
+loading, COM/service creation, server locks and the six-profile registration
+helper with an isolated temporary CLSID. The installer lifecycle verification
+also executes the deployed TSF DLL registration and unregistration exports.
 
 Hosted CI does not type into desktop applications or validate activation,
 composition, candidate selection, installer behavior on a clean machine, or
@@ -67,9 +70,11 @@ separate release tasks. This guide covers local build, installer, live-typing,
 and uninstall steps.
 
 The installer provides `Suborno.exe`, a native GUI and notification-area
-application with layout selection, TSF profile status, Windows input settings,
-and per-user sign-in startup controls. The desktop and Start Menu shortcuts
-launch this application; the optional legacy Quick Launch shortcut is also
-available. Select Suborno with **Win+Space** to type in other applications.
+application with layout selection, TSF profile status, encoding and candidate
+settings, and per-user sign-in startup controls. The desktop and Start Menu
+shortcuts launch this application; the optional legacy Quick Launch shortcut
+is also available. Select a specific Suborno layout with **Win+Space** under
+English (United States) to type in other applications. The built-in English
+keyboard remains available for normal English typing.
 The GUI's close button hides it to the notification area; exiting the GUI does
 not stop TSF instances hosted by other applications.

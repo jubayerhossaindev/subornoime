@@ -124,6 +124,7 @@ if(WIN32)
     find_package(wil CONFIG REQUIRED)
     add_executable(suborno_windows_tests
         windows/windows_build_smoke_test.cpp
+        ../src/platform/windows/registration/tsf_profiles.cpp
         ../src/platform/windows/app_paths.cpp
         ../src/platform/windows/tsf/guids.cpp
         ../src/platform/windows/tsf/candidate_list_ui_element.cpp

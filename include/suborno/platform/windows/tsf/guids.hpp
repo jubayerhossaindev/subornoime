@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Windows.h>
 #include <guiddef.h>
 
 namespace suborno::platform::windows {
@@ -9,11 +8,12 @@ namespace suborno::platform::windows {
 extern const CLSID CLSID_SubornoTextService;
 
 /// {4B3E70D4-ED21-4C03-A909-920D404DF6EF}
-extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI;
-
-// Reuse the current user's installed Windows UI language as the TSF host.
-// Suborno generates Bengali text itself and does not require a Bengali pack.
-LANGID get_suborno_profile_language_id() noexcept;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_PHONETIC;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_CLASSIC;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_SMART;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_KHIPRO;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_PROBHAT;
+extern const GUID GUID_LANGUAGE_PROFILE_SUBORNO_NATIONAL;
 
 /// Display attributes for composition text (legacy reference IME parity: upstream
 /// display-attribute GUID pair {Input, Converted}). Fresh GUIDs —

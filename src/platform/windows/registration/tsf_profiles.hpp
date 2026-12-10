@@ -2,15 +2,21 @@
 
 #include <Windows.h>
 #include <guiddef.h>
+
+#include <span>
 #include <string_view>
 
 namespace suborno::platform::windows::registration {
 
-HRESULT register_tsf_profile(REFCLSID class_id,
-                             REFGUID profile_id,
-                             LANGID language_id,
-                             std::wstring_view description,
-                             std::wstring_view icon_path);
-HRESULT unregister_tsf_profile(REFCLSID class_id, REFGUID profile_id, LANGID language_id);
+struct TsfProfileRegistration {
+    GUID profile_id;
+    std::wstring_view description;
+};
+
+HRESULT register_tsf_profiles(REFCLSID class_id,
+                              LANGID language_id,
+                              std::span<const TsfProfileRegistration> profiles,
+                              std::wstring_view icon_path);
+HRESULT unregister_tsf_profiles(REFCLSID class_id);
 
 }  // namespace suborno::platform::windows::registration

@@ -19,7 +19,7 @@ DEFINE_GUID(CLSID_SubornoTextService,
             0x77);
 
 // {4B3E70D4-ED21-4C03-A909-920D404DF6EF}
-DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_PHONETIC,
             0x4b3e70d4,
             0xed21,
             0x4c03,
@@ -32,7 +32,18 @@ DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
             0xf6,
             0xef);
 
-// {7A0D52E1-8C4B-4F36-9E2A-B1D3C5E7F901}
+// Distinct profile IDs for Classic, Smart, Khipro, Probhat and National.
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_CLASSIC,
+            0x6a3019e1, 0xb48c, 0x4e3d, 0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x11);
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_SMART,
+            0x6a3019e1, 0xb48c, 0x4e3d, 0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x12);
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_KHIPRO,
+            0x6a3019e1, 0xb48c, 0x4e3d, 0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x13);
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_PROBHAT,
+            0x6a3019e1, 0xb48c, 0x4e3d, 0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x14);
+DEFINE_GUID(GUID_LANGUAGE_PROFILE_SUBORNO_NATIONAL,
+            0x6a3019e1, 0xb48c, 0x4e3d, 0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x15);
+
 DEFINE_GUID(GUID_DISPLAY_ATTRIBUTE_INPUT,
             0x7a0d52e1,
             0x8c4b,
@@ -59,10 +70,5 @@ DEFINE_GUID(GUID_DISPLAY_ATTRIBUTE_CONVERTED,
             0xe7,
             0xf9,
             0x01);
-
-LANGID get_suborno_profile_language_id() noexcept {
-    const LANGID user_ui_language = ::GetUserDefaultUILanguage();
-    return user_ui_language != 0 ? user_ui_language : ::GetSystemDefaultUILanguage();
-}
 
 }  // namespace suborno::platform::windows

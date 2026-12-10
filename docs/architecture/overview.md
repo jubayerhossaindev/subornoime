@@ -5,7 +5,7 @@
 The repository contains a portable C++20 engine, a generic InputLayout and
 InputSession contract, Suborno and initial classic phonetic profiles, Probhat and
 National layout implementations, versioned settings persistence, SQLite
-dictionary/candidate integration, and a native Windows COM/TSF text service.
+dictionary/candidate integration, and a native Windows COM/TSF text service with six English (US)-hosted layout profiles. The active profile GUID selects the matching Suborno engine layout through ITfActiveLanguageProfileNotifySink.
 The generic session contract separates phonetic parsing from stateless layout
 sessions; stateful compositional layouts can provide their own session.
 Interactive desktop typing and clean-machine installation remain outside

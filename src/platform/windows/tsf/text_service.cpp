@@ -22,6 +22,7 @@
 #include "suborno/platform/windows/tsf/compartment.hpp"
 #include "suborno/platform/windows/tsf/display_attribute_info.hpp"
 #include "suborno/platform/windows/tsf/guids.hpp"
+#include "suborno/platform/windows/tsf/profile_mapping.hpp"
 #include "suborno/platform/windows/tsf/text_edit_session.hpp"
 
 namespace suborno::platform::windows {
@@ -362,6 +363,7 @@ void SubornoTextService::_UpdateInputIndicators() {
         }
     }
 
+
 }
 
 SubornoTextService::~SubornoTextService() {
@@ -389,6 +391,8 @@ STDMETHODIMP SubornoTextService::QueryInterface(REFIID riid, void** ppvObj) {
             *ppvObj = static_cast<ITfThreadFocusSink*>(this);
         } else if (riid == IID_ITfDisplayAttributeProvider) {
             *ppvObj = static_cast<ITfDisplayAttributeProvider*>(this);
+        } else if (riid == IID_ITfActiveLanguageProfileNotifySink) {
+            *ppvObj = static_cast<ITfActiveLanguageProfileNotifySink*>(this);
         } else {
             return E_NOINTERFACE;
         }
@@ -542,6 +546,36 @@ STDMETHODIMP SubornoTextService::Activate(ITfThreadMgr* pThreadMgr, TfClientId c
             return hr;
         }
 
+        hr = _InitActiveLanguageProfileNotifySink();
+        if (FAILED(hr)) {
+            static_cast<void>(Deactivate());
+            return hr;
+        }
+
+        // Reconcile the initially selected Windows profile. The notification
+        // sink may not receive the activation event that caused this service
+        // instance to be created.
+        wil::com_ptr<ITfInputProcessorProfiles> active_profiles;
+        if (SUCCEEDED(::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
+                                         nullptr,
+                                         CLSCTX_INPROC_SERVER,
+                                         IID_PPV_ARGS(active_profiles.put())))
+            && active_profiles != nullptr) {
+            LANGID active_language = 0;
+            GUID active_profile = GUID_NULL;
+            if (SUCCEEDED(active_profiles->GetActiveLanguageProfile(
+                    CLSID_SubornoTextService, &active_language, &active_profile))
+                && active_language == suborno_profile_language_id) {
+                wil::com_ptr<ITfDocumentMgr> focus_document;
+                wil::com_ptr<ITfContext> focus_context;
+                if (SUCCEEDED(m_threadMgr->GetFocus(focus_document.put()))
+                    && focus_document != nullptr
+                    && SUCCEEDED(focus_document->GetTop(focus_context.put()))) {
+                    static_cast<void>(_ApplyLanguageProfile(active_profile, focus_context.get()));
+                }
+            }
+        }
+
         // legacy reference IME parity: advise compartment event sinks on the same two
 
         // compartments as CCompositionProcessorEngine::SetupLanguageBar. Best
@@ -623,8 +657,10 @@ STDMETHODIMP SubornoTextService::Deactivate() {
             static_cast<void>(m_compartmentConversionSink->Unadvise());
             m_compartmentConversionSink.reset();
         }
-        // legacy reference IME parity: unadvise the thread focus sink.
+        // Release the profile notification before releasing the thread manager.
+        _UninitActiveLanguageProfileNotifySink();
 
+        // legacy reference IME parity: unadvise the thread focus sink.
         _UninitThreadFocusSink();
         if (m_threadMgr != nullptr && m_threadMgrSinkCookie != TF_INVALID_COOKIE) {
             wil::com_ptr<ITfSource> source;
@@ -1636,6 +1672,103 @@ BOOL SubornoTextService::_IsRangeCovered(TfEditCookie edit_cookie,
         return FALSE;
     }
     return TRUE;
+}
+
+HRESULT SubornoTextService::_InitActiveLanguageProfileNotifySink() {
+    if (m_threadMgr == nullptr) {
+        return E_UNEXPECTED;
+    }
+    wil::com_ptr<ITfSource> source;
+    const HRESULT query_result = m_threadMgr->QueryInterface(IID_PPV_ARGS(source.put()));
+    if (FAILED(query_result)) {
+        return query_result;
+    }
+    const HRESULT advise_result = source->AdviseSink(
+        IID_ITfActiveLanguageProfileNotifySink,
+        static_cast<ITfActiveLanguageProfileNotifySink*>(this),
+        &m_activeLanguageProfileSinkCookie);
+    if (FAILED(advise_result)) {
+        m_activeLanguageProfileSinkCookie = TF_INVALID_COOKIE;
+    }
+    return advise_result;
+}
+
+void SubornoTextService::_UninitActiveLanguageProfileNotifySink() {
+    if (m_threadMgr == nullptr
+        || m_activeLanguageProfileSinkCookie == TF_INVALID_COOKIE) {
+        m_activeLanguageProfileSinkCookie = TF_INVALID_COOKIE;
+        return;
+    }
+    wil::com_ptr<ITfSource> source;
+    if (SUCCEEDED(m_threadMgr->QueryInterface(IID_PPV_ARGS(source.put())))
+        && source != nullptr) {
+        static_cast<void>(source->UnadviseSink(m_activeLanguageProfileSinkCookie));
+    }
+    m_activeLanguageProfileSinkCookie = TF_INVALID_COOKIE;
+}
+
+HRESULT SubornoTextService::_ApplyLanguageProfile(REFGUID profile_id,
+                                                  ITfContext* focused_context) {
+    if (m_engine == nullptr) {
+        return E_UNEXPECTED;
+    }
+    const LayoutProfileMapping* mapping = find_suborno_profile_for_guid(profile_id);
+    if (mapping == nullptr) {
+        return S_FALSE;
+    }
+
+    const std::string layout_id(mapping->layout_id);
+    const auto found = focused_context == nullptr ? m_contexts.end()
+                                                  : m_contexts.find(focused_context);
+    if (found != m_contexts.end() && found->second.session != nullptr
+        && !found->second.session->snapshot().raw_input_utf8.empty()) {
+        const auto committed = found->second.session->commit();
+        const std::wstring text = _CommittedTextToUtf16(committed.text_utf8);
+        if (!committed.text_utf8.empty() && text.empty()) {
+            return E_INVALIDARG;
+        }
+        _RecordCommit(committed.text_utf8);
+        const HRESULT finish_result = _FinishComposition(focused_context, found->second, text);
+        if (FAILED(finish_result)) {
+            return finish_result;
+        }
+    }
+
+    suborno::settings::EngineSettings updated_settings = m_engine->settings();
+    if (updated_settings.active_layout_id != layout_id) {
+        updated_settings.active_layout_id = layout_id;
+        updated_settings.general.last_bangla_layout_id = layout_id;
+        const suborno::settings::SettingsStatus save_result =
+            m_engine->save_settings(updated_settings);
+        if (save_result != suborno::settings::SettingsStatus::ok) {
+            return HRESULT_FROM_WIN32(ERROR_WRITE_FAULT);
+        }
+    }
+
+    _ApplyLayoutChange(focused_context, layout_id);
+    _UpdateInputIndicators();
+    return S_OK;
+}
+
+STDMETHODIMP SubornoTextService::OnActivated(REFCLSID clsid,
+                                              REFGUID profile_id,
+                                              BOOL activated) {
+    return run_inside_com_boundary([&]() -> HRESULT {
+        if (activated == FALSE || clsid != CLSID_SubornoTextService || m_engine == nullptr) {
+            return S_OK;
+        }
+
+        wil::com_ptr<ITfDocumentMgr> focus_document;
+        wil::com_ptr<ITfContext> focus_context;
+        if (m_threadMgr != nullptr
+            && SUCCEEDED(m_threadMgr->GetFocus(focus_document.put()))
+            && focus_document != nullptr) {
+            static_cast<void>(focus_document->GetTop(focus_context.put()));
+        }
+
+        const HRESULT result = _ApplyLanguageProfile(profile_id, focus_context.get());
+        return result == S_FALSE ? S_OK : result;
+    });
 }
 
 HRESULT SubornoTextService::_InitThreadFocusSink() {
