@@ -686,6 +686,34 @@ function Try-GetToggleState {
     }
 }
 
+function Try-GetTogglePattern {
+    param(
+        [System.Windows.Automation.AutomationElement] $El,
+        [string] $AutomationId = ''
+    )
+    if ($null -eq $El) {
+        return [pscustomobject]@{ Success = $false; Pattern = $null; Category = 'ElementNotFound'; Error = 'Element is null' }
+    }
+    try {
+        # Acquire the pattern interface only. Do not read Pattern.Current here:
+        # UIA may materialize/cache the Current snapshot at first access, which
+        # would make a later stale-generation probe appear to succeed.
+        $pattern = $El.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+        if ($null -eq $pattern) {
+            return [pscustomobject]@{ Success = $false; Pattern = $null; Category = 'PatternUnsupported'; Error = 'TogglePattern unavailable' }
+        }
+        return [pscustomobject]@{ Success = $true; Pattern = $pattern; Category = ''; Error = '' }
+    } catch {
+        $cat = Classify-UiaException -Exception $_.Exception -Operation 'GetCurrentPattern'
+        return [pscustomobject]@{
+            Success  = $false
+            Pattern  = $null
+            Category = $cat
+            Error    = Format-UiaDiagnostic -Category $cat -Operation 'TogglePattern' -AutomationId $AutomationId -PatternName 'TogglePattern' -RuntimeId (Get-RuntimeIdString $El) -Exception $_.Exception
+        }
+    }
+}
+
 function Try-ReadCapturedToggleState {
     param(
         [object] $Pattern,
@@ -1459,7 +1487,7 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
             # be stale before the General -> Interface transition under test.
             $generalControlProbe = Try-FindById $settings 'action.remember-layout'
             $generalProbeSnap = Try-GetElementSnapshot $generalControlProbe
-            $generalProbeToggle = Try-GetToggleState -El $generalControlProbe -AutomationId 'action.remember-layout'
+            $generalProbeToggle = Try-GetTogglePattern -El $generalControlProbe -AutomationId 'action.remember-layout'
             $generalControlProbeReady = ($null -ne $generalControlProbe) -and $generalProbeSnap.Success -and $generalProbeToggle.Success
             if ($generalControlProbeReady) {
                 $generalControlProbeRid = Get-RuntimeIdString $generalControlProbe
