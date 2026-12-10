@@ -28,11 +28,6 @@ namespace suborno::platform::windows {
 
 namespace {
 
-// Bengali (Bangladesh) — the language the Suborno TSF profile is registered
-
-// under; mirrors the constant used by the desktop shell.
-
-constexpr LANGID bengali_bangladesh = MAKELANGID(0x45, 0x02);
 
 std::wstring utf8_to_utf16(const std::string& utf8) {
     if (utf8.empty()) {
@@ -368,27 +363,6 @@ void SubornoTextService::_UpdateInputIndicators() {
         }
     }
 
-    // Locale option: when a Bangla layout becomes active, make sure this
-
-    // thread's input language is the Suborno bn-BD profile (the user may have
-
-    // Alt+Shift'ed away); with the option disabled Suborno never re-grabs the
-
-    // thread. Best effort: a failed activation never breaks typing.
-
-    if (bangla && m_engine->settings().input.change_locale_to_bn_bd_when_layout_not_english) {
-        wil::com_ptr<ITfInputProcessorProfiles> profiles;
-        if (SUCCEEDED(::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                                         nullptr,
-                                         CLSCTX_INPROC_SERVER,
-                                         IID_PPV_ARGS(profiles.put())))
-            && profiles != nullptr) {
-            static_cast<void>(
-                profiles->ActivateLanguageProfile(CLSID_SubornoTextService,
-                                                  bengali_bangladesh,
-                                                  GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI));
-        }
-    }
 }
 
 SubornoTextService::~SubornoTextService() {

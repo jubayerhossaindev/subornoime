@@ -73,7 +73,6 @@ remember_topbar_position is true) and restores the saved position on launch.
 | layout_switch_shortcut | string | F10 | F1, F2, F3, F4, F10, F12, Ctrl+Space, Alt+Shift, Win+Space |
 | disable_encoding_shortcut | boolean | false | true / false |
 | map_numpad_to_bangla_numbers | boolean | true | true / false |
-| change_locale_to_bn_bd_when_layout_not_english | boolean | true | true / false |
 | ignore_caps_lock_state_in_bangla | boolean | false | true / false |
 | select_candidate_using_number_keys | boolean | true | true / false |
 | preferred_encoding | enum | unicode | unicode, ansi |
@@ -90,9 +89,13 @@ choice; `true` keeps the chord free for other applications.
 `preferred_encoding=ansi` re-encodes every committed Bangla string into the
 legacy Bijoy ASCII encoding through `unicode::encode_bijoy` (with a Unicode
 fallback when a grapheme has no legacy byte); `unicode` passes text through
-unchanged. `change_locale_to_bn_bd_when_layout_not_english=true` makes the
-TSF text service re-activate the Suborno bn-BD language profile on the typing
-thread whenever a Bangla layout becomes active.
+unchanged.
+
+The retired `change_locale_to_bn_bd_when_layout_not_english` key is accepted
+and validated when loading existing settings files, but ignored and omitted
+from subsequent saves. Suborno never changes the Windows input language to
+bn-BD; its own TSF profile is hosted by the user's installed Windows UI
+language, and Bengali text generation is provided by Suborno itself.
 
 ## Keyboard layouts
 
@@ -119,7 +122,6 @@ applies to any listed key):
 | layout_switch_shortcut | registered global layout-cycling hotkey |
 | disable_encoding_shortcut / preferred_encoding | Ctrl+Alt+E hotkey + Bijoy ANSI commit-path encoding |
 | map_numpad_to_bangla_numbers / ignore_caps_lock_state_in_bangla / select_candidate_using_number_keys | key handling in the text service |
-| change_locale_to_bn_bd_when_layout_not_english | bn-BD profile re-activation on the typing thread |
 | idle_dimming_enabled / idle_opacity_percent / idle_time_seconds / remember_topbar_position / topbar_position_x/y | floating topbar |
 | start_mode / last_ui_mode / remember_last_input_layout / start_with_windows | launch behavior and the Run registry entry |
 | last_bangla_layout_id | English↔বাংলা quick toggle (topbar mode icon, OSK mode buttons, tray) |

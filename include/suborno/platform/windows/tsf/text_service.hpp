@@ -136,10 +136,8 @@ class SubornoTextService final : public ITfTextInputProcessor,
     std::wstring _CommittedTextToUtf16(const std::string& text_utf8) const;
     // Learning + next-word prediction bookkeeping for a committed word.
     void _RecordCommit(const std::string& text_utf8);
-    // Reflects the active layout into the Windows input indicator: the
-    // keyboard open/close compartment (open = Bangla composing, closed =
-    // English direct typing) and, when the bn-BD locale option is enabled,
-    // a best-effort reactivation of the bn-BD language profile on this thread.
+    // Reflects the active layout in the TSF keyboard open/close compartment
+    // (open = Bangla composing, closed = English direct typing).
     void _UpdateInputIndicators();
 
     // ---- legacy reference IME parity: the four V16-audit-gap behaviours ----

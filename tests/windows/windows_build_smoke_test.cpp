@@ -276,7 +276,7 @@ TEST(WindowsTsfContractTest, RejectsUnknownClassesAndBalancesServerLocks) {
     EXPECT_EQ(factory->LockServer(FALSE), E_UNEXPECTED);
 }
 
-TEST(WindowsTsfContractTest, RegistersAndUnregistersTheEnglishHostedBengaliProfile) {
+TEST(WindowsTsfContractTest, RegistersAndUnregistersTheUserUiLanguageHostedBengaliProfile) {
     if (!is_process_elevated()) {
         GTEST_SKIP() << "This test performs real Windows COM/TSF registration. "
                         "Run the test from an elevated terminal to exercise registration.";

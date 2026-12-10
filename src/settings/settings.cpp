@@ -494,7 +494,10 @@ bool parse_settings_value(EngineSettings& settings,
             return false;
         }
     } else if (key == "change_locale_to_bn_bd_when_layout_not_english") {
-        if (!parse_bool(value, settings.input.change_locale_to_bn_bd_when_layout_not_english)) {
+        // Backward compatibility: accept the retired setting from existing
+        // user files, validate its syntax, and intentionally ignore its value.
+        bool ignored_legacy_locale_switch = false;
+        if (!parse_bool(value, ignored_legacy_locale_switch)) {
             return false;
         }
     } else if (key == "ignore_caps_lock_state_in_bangla") {
@@ -693,9 +696,6 @@ SettingsStatus SettingsStore::save(const EngineSettings& settings) const {
            << (settings.input.disable_encoding_shortcut ? "true" : "false") << '\n'
            << "map_numpad_to_bangla_numbers="
            << (settings.input.map_numpad_to_bangla_numbers ? "true" : "false") << '\n'
-           << "change_locale_to_bn_bd_when_layout_not_english="
-           << (settings.input.change_locale_to_bn_bd_when_layout_not_english ? "true" : "false")
-           << '\n'
            << "ignore_caps_lock_state_in_bangla="
            << (settings.input.ignore_caps_lock_state_in_bangla ? "true" : "false") << '\n'
            << "select_candidate_using_number_keys="

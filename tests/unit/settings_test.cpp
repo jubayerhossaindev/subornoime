@@ -5,6 +5,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <iterator>
+#include <string>
 #include <system_error>
 
 #include "persistence/atomic_file.hpp"
@@ -43,7 +44,6 @@ TEST(SettingsTest, SavesAndLoadsVersionedSettings) {
     settings.input.layout_switch_shortcut = "Alt+Shift";
     settings.input.disable_encoding_shortcut = true;
     settings.input.map_numpad_to_bangla_numbers = false;
-    settings.input.change_locale_to_bn_bd_when_layout_not_english = false;
     settings.input.ignore_caps_lock_state_in_bangla = true;
     settings.input.select_candidate_using_number_keys = false;
     settings.input.preferred_encoding = suborno::settings::TextEncoding::ansi;
@@ -75,11 +75,40 @@ TEST(SettingsTest, SavesAndLoadsVersionedSettings) {
     EXPECT_EQ(loaded.settings.input.layout_switch_shortcut, "Alt+Shift");
     EXPECT_TRUE(loaded.settings.input.disable_encoding_shortcut);
     EXPECT_FALSE(loaded.settings.input.map_numpad_to_bangla_numbers);
-    EXPECT_FALSE(loaded.settings.input.change_locale_to_bn_bd_when_layout_not_english);
     EXPECT_TRUE(loaded.settings.input.ignore_caps_lock_state_in_bangla);
     EXPECT_FALSE(loaded.settings.input.select_candidate_using_number_keys);
     EXPECT_EQ(loaded.settings.input.preferred_encoding, suborno::settings::TextEncoding::ansi);
 
+    std::filesystem::remove(path);
+}
+
+TEST(SettingsTest, IgnoresAndRemovesLegacyBengaliWindowsLocaleSwitch) {
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "suborno_settings_legacy_locale_test.conf";
+    std::filesystem::remove(path);
+    {
+        std::ofstream legacy_settings(path, std::ios::binary | std::ios::trunc);
+        ASSERT_TRUE(legacy_settings.is_open());
+        legacy_settings << "version=2\n"
+                        << "active_layout=suborno-phonetic\n"
+                        << "candidate_limit=16\n"
+                        << "learning_enabled=true\n"
+                        << "change_locale_to_bn_bd_when_layout_not_english=true\n";
+    }
+
+    suborno::settings::SettingsStore store(path);
+    const auto loaded = store.load();
+    ASSERT_EQ(loaded.status, suborno::settings::SettingsStatus::ok) << loaded.error;
+    EXPECT_EQ(loaded.settings.active_layout_id, "suborno-phonetic");
+    ASSERT_EQ(store.save(loaded.settings), suborno::settings::SettingsStatus::ok);
+
+    std::ifstream migrated_settings(path, std::ios::binary);
+    ASSERT_TRUE(migrated_settings.is_open());
+    const std::string migrated_contents{
+        std::istreambuf_iterator<char>(migrated_settings), std::istreambuf_iterator<char>()};
+    EXPECT_EQ(migrated_contents.find("change_locale_to_bn_bd_when_layout_not_english"),
+              std::string::npos);
+    migrated_settings.close();
     std::filesystem::remove(path);
 }
 
