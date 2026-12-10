@@ -236,6 +236,15 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows-installer.ps1
 
+      - name: Upload Windows installer lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: windows-installer-lifecycle-${{ github.run_number }}
+          path: verify-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Test Debug
         run: |
           cmake --build --preset windows-msvc-debug --target suborno_unit_tests suborno_integration_tests suborno_windows_tests suborno_app suborno_fuzz_smoke
