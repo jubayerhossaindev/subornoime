@@ -1,5 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
+# The installer test writes lifecycle logs beneath this directory. Create it
+# here so the script is self-contained in every caller (CI and verification).
+$verificationEvidenceDirectory = Join-Path $PWD 'verify-evidence'
+New-Item -ItemType Directory -Force -Path $verificationEvidenceDirectory | Out-Null
 $installer = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x64.exe'
 $installerX86 = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x86.exe'
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
@@ -245,7 +249,12 @@ $uninstallLog = Join-Path $PWD 'verify-evidence\uninstall-x64-first.log'
 $uninstall = Start-Process -FilePath $uninstaller `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
-    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). See $uninstallLog."
+    $uninstallLogTail = if (Test-Path -LiteralPath $uninstallLog -PathType Leaf) {
+        Get-Content -LiteralPath $uninstallLog -Tail 80 | Out-String
+    } else {
+        "The uninstaller did not create its log file: $uninstallLog"
+    }
+    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). Log: $uninstallLog`n$uninstallLogTail"
 }
 
 # This test creates the legacy Program Files\Suborno directory itself before
@@ -332,7 +341,12 @@ $uninstallX86Log = Join-Path $PWD 'verify-evidence\uninstall-x86.log'
 $uninstallX86 = Start-Process -FilePath $uninstallerX86 `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallX86Log") -Wait -PassThru
 if ($uninstallX86.ExitCode -ne 0) {
-    throw "x86 uninstaller exited with code $($uninstallX86.ExitCode)."
+    $uninstallLogTail = if (Test-Path -LiteralPath $uninstallX86Log -PathType Leaf) {
+        Get-Content -LiteralPath $uninstallX86Log -Tail 80 | Out-String
+    } else {
+        "The x86 uninstaller did not create its log file: $uninstallX86Log"
+    }
+    throw "x86 uninstaller exited with code $($uninstallX86.ExitCode).`n$uninstallLogTail"
 }
 if (Test-Path -LiteralPath $installDirectoryX86) {
     throw 'x86 installation directory remains after uninstall.'
@@ -351,7 +365,12 @@ $uninstallFinalLog = Join-Path $PWD 'verify-evidence\uninstall-x64-final.log'
 $uninstall = Start-Process -FilePath $uninstaller `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallFinalLog") -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
-    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). See $uninstallFinalLog."
+    $uninstallLogTail = if (Test-Path -LiteralPath $uninstallFinalLog -PathType Leaf) {
+        Get-Content -LiteralPath $uninstallFinalLog -Tail 80 | Out-String
+    } else {
+        "The final x64 uninstaller did not create its log file: $uninstallFinalLog"
+    }
+    throw "Suborno uninstaller exited with code $($uninstall.ExitCode). Log: $uninstallFinalLog`n$uninstallLogTail"
 }
 if (Test-Path -LiteralPath $installDirectory) {
     throw 'Suborno installation directory remains after uninstall.'
