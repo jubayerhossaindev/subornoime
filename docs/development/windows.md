@@ -73,8 +73,10 @@ The installer provides `Suborno.exe`, a native GUI and notification-area
 application with layout selection, TSF profile status, encoding and candidate
 settings, and per-user sign-in startup controls. The desktop and Start Menu
 shortcuts launch this application; the optional legacy Quick Launch shortcut
-is also available. Select a specific Suborno layout with **Win+Space** under
-English (United States) to type in other applications. The built-in English
-keyboard remains available for normal English typing.
+is also available. Change layouts directly through Suborno's Settings, tray,
+or on-screen keyboard controls; these controls activate the matching TSF
+profile programmatically. **Win+Space is an optional Windows-native profile
+selector, not a dependency for Suborno layout switching.** The built-in
+English keyboard remains available for normal English typing.
 The GUI's close button hides it to the notification area; exiting the GUI does
 not stop TSF instances hosted by other applications.
