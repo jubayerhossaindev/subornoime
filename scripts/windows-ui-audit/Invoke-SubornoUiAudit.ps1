@@ -557,6 +557,17 @@ function Try-GetElementSnapshot {
     }
     try {
         $cur = $El.Current
+        # NativeWindowHandle is optional for UIA fragment children. A missing
+        # HWND is represented as IntPtr.Zero rather than failing the entire
+        # snapshot and masking the actual ElementUnavailable result.
+        $nativeWindowHandle = [IntPtr]::Zero
+        if ($null -ne $cur.NativeWindowHandle) {
+            try {
+                $nativeWindowHandle = [IntPtr]([long]$cur.NativeWindowHandle)
+            } catch {
+                $nativeWindowHandle = [IntPtr]::Zero
+            }
+        }
         return [pscustomobject]@{
             Success            = $true
             Name               = [string]$cur.Name
@@ -566,7 +577,7 @@ function Try-GetElementSnapshot {
             IsEnabled          = [bool]$cur.IsEnabled
             IsOffscreen        = [bool]$cur.IsOffscreen
             ProcessId          = [int]$cur.ProcessId
-            NativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
+            NativeWindowHandle = $nativeWindowHandle
             Category           = ''
             Error              = ''
         }
@@ -1472,7 +1483,7 @@ $checkboxPages = @(
     @{ Page = 'sidebar.general'; Ids = @('action.remember-layout', 'action.start-with-windows') },
     @{ Page = 'sidebar.interface'; Ids = @('action.show-candidate-window', 'action.next-word-prediction', 'action.candidate-fixed-height', 'action.sliding-effect', 'action.follow-caret', 'action.follow-mouse', 'action.use-os-default-font') },
     @{ Page = 'sidebar.topbar'; Ids = @('action.idle-dimming', 'action.remember-topbar-position') },
-    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut') }
+    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.disable-encoding-shortcut') }
 )
 foreach ($group in $checkboxPages) {
     if (-not (Select-SettingsPage $settings $group.Page)) {
@@ -1517,6 +1528,12 @@ foreach ($group in $checkboxPages) {
         Add-Result "CHK-$id-toggle" "state changed $before -> opposite" "$before -> $after" $changed
     }
 }
+
+# The former locale-switch checkbox was intentionally removed when keyboard
+# selection moved to independent en-US TSF profiles. Preserve these check IDs
+# as explicit N/A evidence so the traceability matrix reflects that migration.
+Add-Result 'CHK-action.change-locale' 'legacy locale-switch checkbox is no longer exposed; TSF profiles own layout selection' 'NOT APPLICABLE: replaced by Win+Space TSF profile selection' $true -StatusOverride 'NOT APPLICABLE' -VerificationLevel 'not-applicable'
+Add-Result 'CHK-action.change-locale-toggle' 'legacy locale-switch checkbox has no TogglePattern; TSF profiles own layout selection' 'NOT APPLICABLE: replaced by Win+Space TSF profile selection' $true -StatusOverride 'NOT APPLICABLE' -VerificationLevel 'not-applicable'
 
 # 3) Dropdowns across pages: Assert -> Expand -> Enumerate -> Select option & verify -> Restore -> Collapse
 $dropdownPages = @(
