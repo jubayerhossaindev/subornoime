@@ -176,7 +176,7 @@ TEST(EngineTest, LayoutDisplayNamesAreCorrectAndScriptClean) {
         "suborno-phonetic",
         "(Suborno)",
         "suborno-classic",
-        "\(Suborno Classic\)",
+        " (Suborno Classic)",
         "suborno-smart",
         "Suborno Smart",
         "khipro",
