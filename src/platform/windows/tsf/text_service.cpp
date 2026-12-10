@@ -1726,6 +1726,17 @@ HRESULT SubornoTextService::_ApplyLanguageProfile(REFGUID profile_id,
         return S_FALSE;
     }
 
+    // The desktop shell and this TSF service run in different processes but
+    // persist the same settings.ini. Reload external changes before changing
+    // the active profile, otherwise this process could save a stale snapshot
+    // and overwrite newer theme, shortcut, candidate or input preferences.
+    const auto settings_reload = m_engine->reload_settings_if_changed();
+    if (settings_reload.status != suborno::settings::SettingsStatus::ok) {
+        ::OutputDebugStringW(
+            L"Suborno TSF: settings reload failed before applying an active language profile.\n");
+        return HRESULT_FROM_WIN32(ERROR_READ_FAULT);
+    }
+
     const std::string layout_id(mapping->layout_id);
     const auto found = focused_context == nullptr ? m_contexts.end()
                                                   : m_contexts.find(focused_context);
