@@ -714,47 +714,6 @@ function Try-GetTogglePattern {
     }
 }
 
-function Try-ReadCurrentAutomationId {
-    param([System.Windows.Automation.AutomationElement] $El)
-
-    if ($null -eq $El) {
-        return [pscustomobject]@{
-            Success = $false
-            AutomationId = ''
-            Category = 'ElementNotFound'
-            Error = 'Element is null'
-        }
-    }
-
-    try {
-        # Query a live AutomationElement property. Retained Pattern.Current
-        # can expose a materialized client-side snapshot after page navigation.
-        $value = $El.GetCurrentPropertyValue([System.Windows.Automation.AutomationElement]::AutomationIdProperty)
-        if ($null -eq $value -or $value -eq [System.Windows.Automation.AutomationElement]::NotSupported) {
-            return [pscustomobject]@{
-                Success = $true
-                AutomationId = ''
-                Category = ''
-                Error = ''
-            }
-        }
-        return [pscustomobject]@{
-            Success = $true
-            AutomationId = [string]$value
-            Category = ''
-            Error = ''
-        }
-    } catch {
-        $category = Classify-UiaException -Exception $_.Exception -Operation 'AutomationElement.GetCurrentPropertyValue(AutomationId)'
-        return [pscustomobject]@{
-            Success = $false
-            AutomationId = ''
-            Category = $category
-            Error = Format-UiaDiagnostic -Category $category -Operation 'AutomationElement.GetCurrentPropertyValue(AutomationId)' -AutomationId 'action.remember-layout' -RuntimeId (Get-RuntimeIdString $El) -Exception $_.Exception
-        }
-    }
-}
-
 function Try-ExpandCollapseOp {
     param(
         [System.Windows.Automation.ExpandCollapsePattern] $Pattern,
@@ -1462,6 +1421,7 @@ $shellSaveProbe = Try-FindById $settings 'action.save'
 $shellSidebarRidBefore = Get-RuntimeIdString $shellSidebarProbe
 $shellSaveRidBefore = Get-RuntimeIdString $shellSaveProbe
 $generalControlProbe = $null
+$generalControlProbePattern = $null
 $generalControlProbeReady = $false
 $generalControlProbeRid = ''
 
@@ -1500,9 +1460,11 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
             # be stale before the General -> Interface transition under test.
             $generalControlProbe = Try-FindById $settings 'action.remember-layout'
             $generalProbeSnap = Try-GetElementSnapshot $generalControlProbe
-            $generalControlProbeReady = ($null -ne $generalControlProbe) -and $generalProbeSnap.Success
+            $generalProbeToggle = Try-GetTogglePattern -El $generalControlProbe -AutomationId 'action.remember-layout'
+            $generalControlProbeReady = ($null -ne $generalControlProbe) -and $generalProbeSnap.Success -and $generalProbeToggle.Success
             if ($generalControlProbeReady) {
                 $generalControlProbeRid = Get-RuntimeIdString $generalControlProbe
+                $generalControlProbePattern = $generalProbeToggle.Pattern
             } else {
                 $lifecycleOk = $false
                 $lifecycleNote += "; fresh General page probe unavailable after General navigation (success=$($generalProbeSnap.Success) cat=$($generalProbeSnap.Category) error=$($generalProbeSnap.Error))"
@@ -1525,15 +1487,46 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
                 $lifecycleOk = $false
                 $lifecycleNote += '; old General page probe was not captured from the active General page'
             } else {
-                # Query a live AutomationElement property after navigation.
-                # A retained TogglePattern.Current object may return a client-side
-                # snapshot and cannot prove the provider rejected the stale child.
-                $oldControlRead = Try-ReadCurrentAutomationId -El $generalControlProbe
-                if ($oldControlRead.Success -or $oldControlRead.Category -ne 'ElementUnavailable') {
+                # Exercise the retained pattern's action method after navigation. Reading
+                # Pattern.Current is a client-side state snapshot and is not a
+                # reliable stale-provider probe; Toggle() must reach IToggleProvider.
+                $interfaceControlProbe = Try-FindById $settings 'action.show-candidate-window'
+                $interfaceStateBefore = Try-GetToggleState -El $interfaceControlProbe -AutomationId 'action.show-candidate-window'
+                if (-not $interfaceStateBefore.Success) {
                     $lifecycleOk = $false
-                    $lifecycleNote += "; old general control did not become ElementUnavailable (rid=$generalControlProbeRid success=$($oldControlRead.Success) cat=$($oldControlRead.Category) automationId=[$($oldControlRead.AutomationId)] diagnostic=[$($oldControlRead.Error)])"
+                    $lifecycleNote += "; replacement Interface checkbox state unavailable (cat=$($interfaceStateBefore.Category) error=[$($interfaceStateBefore.Error)])"
                 } else {
-                    $lifecycleNote += "; oldTab=ElementUnavailable(rid=$generalControlProbeRid); shellRidStable=True"
+                    $staleToggle = Try-TogglePattern -Pattern $generalControlProbePattern -AutomationId 'action.remember-layout'
+                    $interfaceStateAfter = Try-GetToggleState -El $interfaceControlProbe -AutomationId 'action.show-candidate-window'
+                    $replacementChanged = $interfaceStateAfter.Success -and ($interfaceStateAfter.State -ne $interfaceStateBefore.State)
+                    $restoreNote = ''
+
+                    # If a broken stale provider accidentally toggled the element
+                    # now occupying the same page-control slot, restore the user's
+                    # staged value before reporting the lifecycle failure.
+                    if ($replacementChanged) {
+                        $replacementPattern = Try-GetTogglePattern -El $interfaceControlProbe -AutomationId 'action.show-candidate-window'
+                        if ($replacementPattern.Success) {
+                            $restoreResult = Try-TogglePattern -Pattern $replacementPattern.Pattern -AutomationId 'action.show-candidate-window'
+                            $restoreNote = "; replacement state changed unexpectedly; restoreSuccess=$($restoreResult.Success)"
+                        } else {
+                            $restoreNote = "; replacement state changed unexpectedly; restorePatternUnavailable=$($replacementPattern.Category)"
+                        }
+                    }
+
+                    if (-not $interfaceStateAfter.Success) {
+                        $lifecycleOk = $false
+                        $lifecycleNote += "; replacement Interface checkbox state could not be re-read (cat=$($interfaceStateAfter.Category) error=[$($interfaceStateAfter.Error)])"
+                    }
+                    if ($staleToggle.Success -or $staleToggle.Category -ne 'ElementUnavailable') {
+                        $lifecycleOk = $false
+                        $lifecycleNote += "; old General Toggle() did not return ElementUnavailable (rid=$generalControlProbeRid success=$($staleToggle.Success) cat=$($staleToggle.Category) hr=0x$('{0:X8}' -f $staleToggle.HResult) diagnostic=[$($staleToggle.Error)])$restoreNote"
+                    } elseif ($replacementChanged) {
+                        $lifecycleOk = $false
+                        $lifecycleNote += "; stale Toggle() was rejected but replacement Interface checkbox changed unexpectedly$restoreNote"
+                    } else {
+                        $lifecycleNote += "; oldTab.Toggle=ElementUnavailable(rid=$generalControlProbeRid); replacementStateUnchanged=True"
+                    }
                 }
             }
         }
