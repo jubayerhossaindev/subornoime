@@ -284,6 +284,9 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheEnglishHostedBengaliProfi
 
     ComApartment apartment;
     ASSERT_TRUE(apartment.initialized());
+    EXPECT_NE(suborno::platform::windows::get_suborno_profile_language_id(), 0);
+    EXPECT_EQ(suborno::platform::windows::get_suborno_profile_language_id(),
+              ::GetUserDefaultUILanguage());
 
     DllUnregisterServer();
     const HRESULT registered = DllRegisterServer();
@@ -300,7 +303,7 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheEnglishHostedBengaliProfi
             wil::unique_bstr description;
             const HRESULT description_result = profiles->GetLanguageProfileDescription(
                 suborno::platform::windows::CLSID_SubornoTextService,
-                suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
+                suborno::platform::windows::get_suborno_profile_language_id(),
                 suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
                 description.put());
             EXPECT_EQ(description_result, S_OK);
@@ -309,7 +312,7 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheEnglishHostedBengaliProfi
                 BOOL enabled = FALSE;
                 EXPECT_EQ(profiles->IsEnabledLanguageProfile(
                               suborno::platform::windows::CLSID_SubornoTextService,
-                              suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
+                              suborno::platform::windows::get_suborno_profile_language_id(),
                               suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
                               &enabled),
                           S_OK);

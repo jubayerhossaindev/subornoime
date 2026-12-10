@@ -52,9 +52,9 @@ executable imports and verifies all three locations.
 ## TSF implementation and verification boundary
 
 The DLL implements COM class-factory entry points, registration/unregistration
-for its in-process server and Bengali TSF input profile under the installed
-English (United States) input language, and per-context phonetic composition
-through TSF edit sessions. The Suborno engine generates Bengali text itself,
+for its in-process server and Bengali TSF input profile under the current
+user's Windows UI language, and per-context phonetic composition through TSF
+edit sessions. The Suborno engine generates Bengali text itself,
 so Windows does not need a Bengali language pack. CI tests module loading,
 COM/service creation, server locks, and the registration calls. It also
 compiles the Inno Setup installer.

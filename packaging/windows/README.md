@@ -30,8 +30,8 @@ Per-user data lives under `%APPDATA%\\Suborno`: `settings.ini`,
 remains in HKCU.
 
 The installer registers and enables the Suborno Bengali TSF profile under the
-installed English (United States) input language. Bengali text generation is
-provided by Suborno itself; a Windows Bengali language pack is not required.
+current user's Windows UI language. Bengali text generation is provided by
+Suborno itself; a Windows Bengali language pack is not required.
 The installer also creates Start Menu and Desktop shortcuts. The optional Quick Launch shortcut
 is a legacy Windows feature. Re-running the installer removes a previous
 version of the same architecture before installing, including residue from the

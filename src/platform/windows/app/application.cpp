@@ -175,7 +175,7 @@ HRESULT profile_enabled(bool& enabled) {
     BOOL is_enabled = FALSE;
     result = profiles->IsEnabledLanguageProfile(
         suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
+        suborno::platform::windows::get_suborno_profile_language_id(),
         suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
         &is_enabled);
     if (SUCCEEDED(result)) {
@@ -192,7 +192,7 @@ HRESULT set_profile_enabled(bool enabled) {
     }
     return profiles->EnableLanguageProfile(
         suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
+        suborno::platform::windows::get_suborno_profile_language_id(),
         suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
         enabled ? TRUE : FALSE);
 }

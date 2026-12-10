@@ -13,8 +13,8 @@ the installer lifecycle test and will be captured there.
 2. `registration::register_inproc_server(CLSID_SubornoTextService, ...)` —
    COM class registration.
 3. `registration::register_tsf_profile(CLSID_SubornoTextService,
-   GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI, SUBORNO_PROFILE_LANGUAGE_ID /* en-US */,
-   L"Suborno (Bengali)", module_path)` — text-service + English-hosted
+   GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI, get_suborno_profile_language_id(),
+   L"Suborno (Bengali)", module_path)` — text-service + user-UI-language-hosted
    Bengali input-profile registration. Bengali text generation is handled by
    Suborno itself; no Windows Bengali language pack is required.
 4. **Atomic failure handling**: if profile registration fails, the class
@@ -28,10 +28,10 @@ Identifiers are compile-time constants in `guids.cpp`/`guids.hpp`
 (`CLSID_SubornoTextService`, `GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI`) —
 unchanged from the v19 baseline (no identifier changes permitted or made).
 
-The TSF profile is deliberately attached to the installed English (United States)
-input language rather than the Bengali Windows language. This keeps the Suborno
-keyboard available on an English-only Windows installation and avoids prompting
-the user to install a separate Bengali language pack.
+The TSF profile is attached to the current user's Windows UI language, rather
+than a Bengali language. This keeps the Suborno keyboard available under the
+user's existing Windows UI language without requiring a separate Bengali
+language pack.
 
 ## How the runner actually executes this (BLOCKED evidence)
 

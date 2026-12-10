@@ -63,7 +63,7 @@ _Check_return_ STDAPI DllRegisterServer() {
     const HRESULT profile_result = registration::register_tsf_profile(
         CLSID_SubornoTextService,
         GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        SUBORNO_PROFILE_LANGUAGE_ID,
+        get_suborno_profile_language_id(),
         L"Suborno (Bengali)",
         std::wstring_view(module_path.get(), static_cast<std::size_t>(path_length)));
     if (FAILED(profile_result)) {
@@ -74,7 +74,7 @@ _Check_return_ STDAPI DllRegisterServer() {
 
 _Check_return_ STDAPI DllUnregisterServer() {
     const HRESULT profile_result = registration::unregister_tsf_profile(
-        CLSID_SubornoTextService, GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI, SUBORNO_PROFILE_LANGUAGE_ID);
+        CLSID_SubornoTextService, GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI, get_suborno_profile_language_id());
     const HRESULT class_result = registration::unregister_inproc_server(CLSID_SubornoTextService);
     if (FAILED(profile_result)) {
         return profile_result;

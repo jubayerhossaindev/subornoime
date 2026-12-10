@@ -60,4 +60,9 @@ DEFINE_GUID(GUID_DISPLAY_ATTRIBUTE_CONVERTED,
             0xf9,
             0x01);
 
+LANGID get_suborno_profile_language_id() noexcept {
+    const LANGID user_ui_language = ::GetUserDefaultUILanguage();
+    return user_ui_language != 0 ? user_ui_language : ::GetSystemDefaultUILanguage();
+}
+
 }  // namespace suborno::platform::windows
