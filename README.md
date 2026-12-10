@@ -207,11 +207,13 @@ Phonetic, Classic, Smart, Khipro, Probhat and National — under the existing
 **English (United States)** language entry. The typing engine still generates
 Bangla text; the English language ID only groups the profiles in Windows.
 
-Users with English (United States) already installed can select an individual
-Suborno layout with **Win+Space**. Installing a separate Bengali Windows
+Users with English (United States) already installed can switch layouts
+directly from Suborno's own Settings, tray, and on-screen keyboard controls;
+those controls activate the corresponding native TSF profile. **Win+Space is
+an optional Windows-native profile selector, not a requirement for typing or
+changing layouts inside Suborno.** Installing a separate Bengali Windows
 language pack or changing the Windows input language to bn-BD is not required.
-The Installer registers the native TSF DLL and its profiles. The Settings
-application controls layout, encoding, candidate behavior and other options.
+The Installer registers the native TSF DLL and its profiles.
 
 ```bat
 cmake --build --preset windows-msvc-release --target suborno_app suborno_windows_tsf suborno_unit_tests suborno_integration_tests suborno_windows_tests
