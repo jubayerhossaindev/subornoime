@@ -170,6 +170,7 @@ HRESULT profile_enabled(bool& enabled) {
     wil::com_ptr<ITfInputProcessorProfiles> profiles;
     HRESULT result = get_profiles(profiles);
     if (FAILED(result)) {
+        enabled = false;
         return result;
     }
 
