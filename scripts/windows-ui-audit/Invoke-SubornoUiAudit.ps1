@@ -557,6 +557,15 @@ function Try-GetElementSnapshot {
     }
     try {
         $cur = $El.Current
+        # Fragment children do not own HWNDs. UIA may expose an empty
+        # NativeWindowHandle variant as $null; normalize that to IntPtr.Zero
+        # instead of misclassifying the snapshot as an unexpected COM failure.
+        $nativeWindowHandle = $cur.NativeWindowHandle
+        if ($null -eq $nativeWindowHandle) {
+            $nativeWindowHandle = [IntPtr]::Zero
+        } else {
+            $nativeWindowHandle = [IntPtr]$nativeWindowHandle
+        }
         return [pscustomobject]@{
             Success            = $true
             Name               = [string]$cur.Name
@@ -566,7 +575,7 @@ function Try-GetElementSnapshot {
             IsEnabled          = [bool]$cur.IsEnabled
             IsOffscreen        = [bool]$cur.IsOffscreen
             ProcessId          = [int]$cur.ProcessId
-            NativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
+            NativeWindowHandle = $nativeWindowHandle
             Category           = ''
             Error              = ''
         }
