@@ -1456,10 +1456,15 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
                 $lifecycleOk = $false
                 $lifecycleNote += '; old General page probe was not captured from the active General page'
             } else {
-                $oldSnap = Try-GetElementSnapshot $generalControlProbe
-                if ($oldSnap.Success -or $oldSnap.Category -ne 'ElementUnavailable') {
+                # Read the old checkbox's TogglePattern state instead of the
+                # generic Current snapshot. Fragment children have no HWND;
+                # a null NativeWindowHandle is valid and is not a stale-element
+                # signal. The pattern callback exercises the provider's
+                # generation check and must return ElementUnavailable.
+                $oldToggleState = Try-GetToggleState -El $generalControlProbe -AutomationId 'action.remember-layout'
+                if ($oldToggleState.Success -or $oldToggleState.Category -ne 'ElementUnavailable') {
                     $lifecycleOk = $false
-                    $lifecycleNote += "; old general control did not become ElementUnavailable (rid=$generalControlProbeRid success=$($oldSnap.Success) cat=$($oldSnap.Category) diagnostic=[$($oldSnap.Error)])"
+                    $lifecycleNote += "; old general control did not become ElementUnavailable (rid=$generalControlProbeRid success=$($oldToggleState.Success) cat=$($oldToggleState.Category) diagnostic=[$($oldToggleState.Error)])"
                 } else {
                     $lifecycleNote += "; oldTab=ElementUnavailable(rid=$generalControlProbeRid); shellRidStable=True"
                 }
