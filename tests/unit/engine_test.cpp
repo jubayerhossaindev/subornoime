@@ -530,6 +530,14 @@ TEST(EngineTest, FallsBackToDefaultsOnCorruptSettingsAndHealsOnNextSave) {
         EXPECT_EQ(engine.active_layout_id(), "suborno-phonetic");
         ASSERT_NE(engine.create_session(), nullptr);
 
+        // The constructor has already examined this corrupt file. The first
+        // TSF-side profile activation must not treat the same file as a new
+        // external change and fail instead of following the default recovery
+        // contract.
+        const auto initial_profile_reload = engine.reload_settings_if_changed();
+        EXPECT_EQ(initial_profile_reload.status, suborno::settings::SettingsStatus::ok);
+        EXPECT_EQ(engine.active_layout_id(), "suborno-phonetic");
+
         suborno::settings::EngineSettings healed = engine.settings();
         healed.candidate_limit = 9;
         EXPECT_EQ(engine.save_settings(healed), suborno::settings::SettingsStatus::ok);
