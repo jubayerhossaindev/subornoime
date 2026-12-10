@@ -563,15 +563,24 @@ STDMETHODIMP SubornoTextService::Activate(ITfThreadMgr* pThreadMgr, TfClientId c
             && active_profiles != nullptr) {
             LANGID active_language = 0;
             GUID active_profile = GUID_NULL;
-            if (SUCCEEDED(active_profiles->GetActiveLanguageProfile(
-                    CLSID_SubornoTextService, &active_language, &active_profile))
+            if (active_profiles->GetActiveLanguageProfile(
+                    CLSID_SubornoTextService, &active_language, &active_profile) == S_OK
                 && active_language == suborno_profile_language_id) {
                 wil::com_ptr<ITfDocumentMgr> focus_document;
                 wil::com_ptr<ITfContext> focus_context;
                 if (SUCCEEDED(m_threadMgr->GetFocus(focus_document.put()))
-                    && focus_document != nullptr
-                    && SUCCEEDED(focus_document->GetTop(focus_context.put()))) {
-                    static_cast<void>(_ApplyLanguageProfile(active_profile, focus_context.get()));
+                    && focus_document != nullptr) {
+                    static_cast<void>(focus_document->GetTop(focus_context.put()));
+                }
+
+                // The service can be activated before the host exposes its focused
+                // context. Reconcile the selected profile even without a context so
+                // the first key event starts with the correct engine layout.
+                const HRESULT profile_result =
+                    _ApplyLanguageProfile(active_profile, focus_context.get());
+                if (FAILED(profile_result)) {
+                    static_cast<void>(Deactivate());
+                    return profile_result;
                 }
             }
         }
