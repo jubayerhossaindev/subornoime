@@ -1508,9 +1508,15 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
                         $replacementPattern = Try-GetTogglePattern -El $interfaceControlProbe -AutomationId 'action.show-candidate-window'
                         if ($replacementPattern.Success) {
                             $restoreResult = Try-TogglePattern -Pattern $replacementPattern.Pattern -AutomationId 'action.show-candidate-window'
-                            $restoreNote = "; replacement state changed unexpectedly; restoreSuccess=$($restoreResult.Success)"
+                            $restoredState = Try-GetToggleState -El $interfaceControlProbe -AutomationId 'action.show-candidate-window'
+                            $restoreVerified = $restoreResult.Success -and $restoredState.Success -and ($restoredState.State -eq $interfaceStateBefore.State)
+                            $restoreNote = "; replacement state changed unexpectedly; restoreSuccess=$($restoreResult.Success) restoreVerified=$restoreVerified"
+                            if (-not $restoreVerified) {
+                                $lifecycleOk = $false
+                            }
                         } else {
                             $restoreNote = "; replacement state changed unexpectedly; restorePatternUnavailable=$($replacementPattern.Category)"
+                            $lifecycleOk = $false
                         }
                     }
 
