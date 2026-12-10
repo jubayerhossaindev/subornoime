@@ -1545,7 +1545,7 @@ $checkboxPages = @(
     @{ Page = 'sidebar.general'; Ids = @('action.remember-layout', 'action.start-with-windows') },
     @{ Page = 'sidebar.interface'; Ids = @('action.show-candidate-window', 'action.next-word-prediction', 'action.candidate-fixed-height', 'action.sliding-effect', 'action.follow-caret', 'action.follow-mouse', 'action.use-os-default-font') },
     @{ Page = 'sidebar.topbar'; Ids = @('action.idle-dimming', 'action.remember-topbar-position') },
-    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.change-locale', 'action.disable-encoding-shortcut') }
+    @{ Page = 'sidebar.input'; Ids = @('action.map-numpad', 'action.ignore-caps-lock', 'action.number-keys', 'action.disable-encoding-shortcut') }
 )
 foreach ($group in $checkboxPages) {
     if (-not (Select-SettingsPage $settings $group.Page)) {
@@ -1590,6 +1590,11 @@ foreach ($group in $checkboxPages) {
         Add-Result "CHK-$id-toggle" "state changed $before -> opposite" "$before -> $after" $changed
     }
 }
+
+# The legacy locale-switch checkbox is intentionally retired. The TSF profile is hosted
+# by the current Windows UI language and Suborno itself generates Bengali text.
+Add-Result 'CHK-action.change-locale' 'retired locale-switch checkbox is no longer exposed' 'NOT APPLICABLE: no Windows Bengali locale switch is required' $true -StatusOverride 'NOT APPLICABLE' -VerificationLevel 'not-applicable'
+Add-Result 'CHK-action.change-locale-toggle' 'retired locale-switch checkbox has no TogglePattern' 'NOT APPLICABLE: no Windows Bengali locale switch is required' $true -StatusOverride 'NOT APPLICABLE' -VerificationLevel 'not-applicable'
 
 # 3) Dropdowns across pages: Assert -> Expand -> Enumerate -> Select option & verify -> Restore -> Collapse
 $dropdownPages = @(

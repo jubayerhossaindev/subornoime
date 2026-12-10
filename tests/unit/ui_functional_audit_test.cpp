@@ -309,8 +309,6 @@ TEST(UIAuditSettingsPages, InputPageEveryControlKeyRoundTripsThroughSave) {
 
     staged.input.preferred_encoding = suborno::settings::TextEncoding::ansi;  // dropdown option 2
 
-    staged.input.change_locale_to_bn_bd_when_layout_not_english = false;  // checkbox
-
     staged.input.disable_encoding_shortcut = true;  // checkbox
 
     staged.input.layout_switch_shortcut = "Ctrl+Space";  // shortcut dropdown
@@ -326,7 +324,6 @@ TEST(UIAuditSettingsPages, InputPageEveryControlKeyRoundTripsThroughSave) {
     EXPECT_EQ(loaded.settings.learning_enabled, false);
     EXPECT_EQ(loaded.settings.input.select_candidate_using_number_keys, false);
     EXPECT_EQ(loaded.settings.input.preferred_encoding, suborno::settings::TextEncoding::ansi);
-    EXPECT_EQ(loaded.settings.input.change_locale_to_bn_bd_when_layout_not_english, false);
     EXPECT_EQ(loaded.settings.input.disable_encoding_shortcut, true);
     EXPECT_EQ(loaded.settings.input.layout_switch_shortcut, "Ctrl+Space");
     EXPECT_EQ(loaded.settings.phonetic_correction, false);
