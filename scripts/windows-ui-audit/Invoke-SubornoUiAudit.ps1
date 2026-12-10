@@ -557,17 +557,17 @@ function Try-GetElementSnapshot {
     }
     try {
         $cur = $El.Current
-        # NativeWindowHandle is optional for UIA fragment children. A missing
-        # HWND is represented as IntPtr.Zero rather than failing the entire
-        # snapshot and masking the actual ElementUnavailable result.
-        $nativeWindowHandle = [IntPtr]::Zero
-        if ($null -ne $cur.NativeWindowHandle) {
-            try {
-                $nativeWindowHandle = [IntPtr]([long]$cur.NativeWindowHandle)
-            } catch {
-                $nativeWindowHandle = [IntPtr]::Zero
+        # A stale fragment's provider can return a null HWND after its
+        # owning page is replaced. Preserve that UIA lifecycle signal instead
+        # of letting PowerShell's IntPtr cast turn it into an opaque error.
+        if ($null -eq $cur.NativeWindowHandle) {
+            return [pscustomobject]@{
+                Success  = $false
+                Category = 'ElementUnavailable'
+                Error    = 'The stale UIA fragment no longer exposes its native window handle.'
             }
         }
+        $nativeWindowHandle = [IntPtr]$cur.NativeWindowHandle
         return [pscustomobject]@{
             Success            = $true
             Name               = [string]$cur.Name
