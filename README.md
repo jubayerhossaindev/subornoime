@@ -98,7 +98,7 @@ The application is named **Suborno**. The repository and technical project ident
       <p>Show/hide, vertical list or horizontal row, fixed five-row paging or auto height, sliding effect, caret/mouse positioning — plus dictionary-backed next-word prediction from a bigram transition model.</p>
     </td>
     <td>
-      <h3>🌐 Encoding, locale, themes and learning</h3>
+      <h3>🌐 Encoding, themes and learning</h3>
       <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), a Bengali TSF profile hosted by the current Windows UI language, Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
     </td>
   </tr>

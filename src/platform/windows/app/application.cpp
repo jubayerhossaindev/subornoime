@@ -1387,7 +1387,6 @@ class Application final : public ui_access::ElementSource {
             return L"follow-mouse";
         case action_switching_mode:
             return L"switching-mode";
-
         case action_encoding:
             return L"encoding";
         case action_disable_encoding_shortcut:
@@ -2581,7 +2580,7 @@ class Application final : public ui_access::ElementSource {
         }
         input.push_back(
             make_section(408,
-                         ui::text("settings.section.encoding", L"Encoding & Locale"),
+                         ui::text("settings.section.encoding", L"Encoding"),
                          ui::text("settings.hint.encoding",
                                   L"Choose how committed text is encoded.")));
         {
