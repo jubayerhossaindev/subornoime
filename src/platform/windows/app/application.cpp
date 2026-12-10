@@ -3330,7 +3330,9 @@ class Application final : public ui_access::ElementSource {
 
     void save_settings_from_ui() {
         close_active_dropdown();
-        const std::string previous_language = engine_->settings().ui.language;
+        const auto previous_settings = engine_->settings();
+        const std::string previous_language = previous_settings.ui.language;
+        const std::string previous_layout_id = previous_settings.active_layout_id;
         auto settings = staged_;
         const bool startup_now = settings.general.start_with_windows;
         HRESULT result = write_startup_preference(startup_now);
@@ -3357,13 +3359,20 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = activate_profile_for_layout(engine_->settings().active_layout_id);
-        if (FAILED(refresh_result)) {
-            show_error(
-                window_,
-                ui::text("error.profile_refresh_after_save",
-                         L"Settings saved, but Windows could not refresh the active profile."),
-                refresh_result);
+        // Activating the already-selected TSF profile is unnecessary on an
+        // ordinary settings save. It also re-enters Windows' TSF COM stack
+        // from the UIA provider callback, which can stall the shell message
+        // pump. Refresh the Windows profile only when the selected layout
+        // actually changed in this Save operation.
+        if (settings.active_layout_id != previous_layout_id) {
+            const HRESULT refresh_result = activate_profile_for_layout(settings.active_layout_id);
+            if (FAILED(refresh_result)) {
+                show_error(
+                    window_,
+                    ui::text("error.profile_refresh_after_save",
+                             L"Settings saved, but Windows could not refresh the active profile."),
+                    refresh_result);
+            }
         }
         // Apply everything the shell renders live: theme, language, hotkeys,
 
