@@ -1,5 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
+# Create the diagnostics directory before passing /LOG to Inno Setup.
+$evidenceDirectory = Join-Path $PWD 'verify-evidence'
+New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
+
 $installer = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x64.exe'
 $installerX86 = Join-Path $PWD 'packaging\windows\Output\Suborno-Setup-x86.exe'
 if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
@@ -241,7 +245,7 @@ $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $startupKey -Force | Out-Null
 Set-ItemProperty -Path $startupKey -Name 'Suborno' -Value "`"$application`" --startup"
 $uninstaller = Get-SubornoUninstallerPath -Path $installDirectory
-$uninstallLog = Join-Path $PWD 'verify-evidence\uninstall-x64-first.log'
+$uninstallLog = Join-Path $evidenceDirectory 'uninstall-x64-first.log'
 $uninstall = Start-Process -FilePath $uninstaller `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallLog") -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
@@ -328,7 +332,7 @@ if ($smokeX64.ExitCode -ne 0) {
 
 # Uninstall x86: its application directory goes, shared ProgramData resources and user data stay.
 $uninstallerX86 = Get-SubornoUninstallerPath -Path $installDirectoryX86
-$uninstallX86Log = Join-Path $PWD 'verify-evidence\uninstall-x86.log'
+$uninstallX86Log = Join-Path $evidenceDirectory 'uninstall-x86.log'
 $uninstallX86 = Start-Process -FilePath $uninstallerX86 `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallX86Log") -Wait -PassThru
 if ($uninstallX86.ExitCode -ne 0) {
@@ -347,7 +351,7 @@ Assert-SharedResourceDirectories
 Assert-UserDataPreserved
 
 # Uninstall x64 last: shared ProgramData resources are removed only when no architecture remains.
-$uninstallFinalLog = Join-Path $PWD 'verify-evidence\uninstall-x64-final.log'
+$uninstallFinalLog = Join-Path $evidenceDirectory 'uninstall-x64-final.log'
 $uninstall = Start-Process -FilePath $uninstaller `
     -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstallFinalLog") -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
