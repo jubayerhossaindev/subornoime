@@ -47,7 +47,6 @@ constexpr UINT second_instance_show_topbar = WM_APP + 2;
 constexpr UINT a11y_notify_message = WM_APP + 3;
 constexpr UINT layout_hotkey_id = 1;
 constexpr UINT encoding_hotkey_id = 2;
-constexpr LANGID bengali_bangladesh = MAKELANGID(0x45, 0x02);
 constexpr wchar_t startup_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t startup_value[] = L"Suborno";
 // Real web destinations for the About/menus update + documentation entries.
@@ -176,7 +175,7 @@ HRESULT profile_enabled(bool& enabled) {
     BOOL is_enabled = FALSE;
     result = profiles->IsEnabledLanguageProfile(
         suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
+        suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
         suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
         &is_enabled);
     if (SUCCEEDED(result)) {
@@ -193,7 +192,7 @@ HRESULT set_profile_enabled(bool enabled) {
     }
     return profiles->EnableLanguageProfile(
         suborno::platform::windows::CLSID_SubornoTextService,
-        bengali_bangladesh,
+        suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
         suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
         enabled ? TRUE : FALSE);
 }

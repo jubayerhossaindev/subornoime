@@ -276,7 +276,7 @@ TEST(WindowsTsfContractTest, RejectsUnknownClassesAndBalancesServerLocks) {
     EXPECT_EQ(factory->LockServer(FALSE), E_UNEXPECTED);
 }
 
-TEST(WindowsTsfContractTest, RegistersAndUnregistersTheLanguageProfile) {
+TEST(WindowsTsfContractTest, RegistersAndUnregistersTheEnglishHostedBengaliProfile) {
     if (!is_process_elevated()) {
         GTEST_SKIP() << "This test performs real Windows COM/TSF registration. "
                         "Run the test from an elevated terminal to exercise registration.";
@@ -300,16 +300,16 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheLanguageProfile) {
             wil::unique_bstr description;
             const HRESULT description_result = profiles->GetLanguageProfileDescription(
                 suborno::platform::windows::CLSID_SubornoTextService,
-                MAKELANGID(0x45, 0x02),
+                suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
                 suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
                 description.put());
             EXPECT_EQ(description_result, S_OK);
             if (SUCCEEDED(description_result) && description.get() != nullptr) {
-                EXPECT_STREQ(description.get(), L"Suborno (Bengali, Bangladesh)");
+                EXPECT_STREQ(description.get(), L"Suborno (Bengali)");
                 BOOL enabled = FALSE;
                 EXPECT_EQ(profiles->IsEnabledLanguageProfile(
                               suborno::platform::windows::CLSID_SubornoTextService,
-                              MAKELANGID(0x45, 0x02),
+                              suborno::platform::windows::SUBORNO_PROFILE_LANGUAGE_ID,
                               suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
                               &enabled),
                           S_OK);

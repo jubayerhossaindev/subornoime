@@ -29,8 +29,10 @@ Per-user data lives under `%APPDATA%\\Suborno`: `settings.ini`,
 `dictionaries\\suborno_learnt_bn`, and `layouts`. The startup preference
 remains in HKCU.
 
-The installer registers and enables the Bengali TSF language profile, and
-creates Start Menu and Desktop shortcuts. The optional Quick Launch shortcut
+The installer registers and enables the Suborno Bengali TSF profile under the
+installed English (United States) input language. Bengali text generation is
+provided by Suborno itself; a Windows Bengali language pack is not required.
+The installer also creates Start Menu and Desktop shortcuts. The optional Quick Launch shortcut
 is a legacy Windows feature. Re-running the installer removes a previous
 version of the same architecture before installing, including residue from the
 older in-directory deployment.

@@ -99,7 +99,7 @@ The application is named **Suborno**. The repository and technical project ident
     </td>
     <td>
       <h3>🌐 Encoding, locale, themes and learning</h3>
-      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), bn-BD profile re-activation, Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
+      <p>Unicode or legacy Bijoy ANSI output (Ctrl+Alt+E toggles it), English-hosted Bengali profile re-activation, Suborno Dark/Light themes everywhere, and a learning engine with per-window layout memory and a Clear-Learnt-Words action.</p>
     </td>
   </tr>
 </table>
@@ -199,11 +199,15 @@ Build scripts use one job by default to keep memory use modest. To choose a diff
 
 See the [Ubuntu development guide](docs/development/ubuntu.md) for setup details and optional tooling.
 
-## 🚀 Zero Bengali Language Pack Dependency (standalone mode)
+## 🚀 Zero Bengali Language Pack Dependency (TSF + standalone)
 
 > Install → run → type Bangla anywhere. **No Bengali language pack, no
 > Win+Space, no language bar** — the classic standalone IME usability model, powered by
 > the same portable engine the TSF IME uses.
+
+The Windows TSF service is registered under the existing English (United States)
+input language. The Bengali engine and layouts are supplied by Suborno itself,
+so the TSF keyboard also works without adding a Windows Bengali language pack.
 
 `SubornoStandalone.exe` (target `suborno_standalone`) intercepts keyboard
 input with a `WH_KEYBOARD_LL` hook, transliterates it through `suborno_core`,
