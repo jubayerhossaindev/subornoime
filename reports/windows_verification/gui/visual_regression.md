@@ -5,8 +5,9 @@ harness during the workflow run.
 
 ## What the harness captures (implemented)
 
-PNG screenshots of: Settings (each audited page), About dialog, OSK, Topbar,
-toast — plus any failed-interaction capture, written to the evidence
+PNG screenshots of: Settings (each audited page), About dialog, OSK and
+Topbar, plus any failed-interaction capture. Toast screenshots are no longer
+produced because the transient toast window feature has been deleted.
 directory and referenced from every check row in `uia-results.json`.
 
 ## Rules honored
@@ -23,6 +24,6 @@ directory and referenced from every check row in `uia-results.json`.
 
 ## Expected artifact set from the run
 
-`uia-evidence/*.png` (per window), envelope JSON mapping each check id →
+`uia-evidence/*.png` (per remaining window), envelope JSON mapping each check id →
 screenshot path, uploaded as `windows-uia-audit-<run_number>` regardless of
 pass/fail (`if: always()`).
