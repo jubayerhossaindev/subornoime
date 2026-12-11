@@ -2,6 +2,8 @@
 
 #include <Windows.h>
 
+#include <string>
+
 namespace suborno::platform::windows::app {
 
 class SyncTypeWindow final {
