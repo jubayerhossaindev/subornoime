@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -23,6 +24,8 @@ namespace suborno::platform::windows::app {
 namespace {
 constexpr wchar_t sync_type_class[] = L"SubornoSyncTypeWindow";
 constexpr int qr_size = 25;
+constexpr int control_local_ip = 6201;
+constexpr int control_copy_ip = 6202;
 
 // ISO/IEC 18004 QR Code Version 2-L (25x25), byte mode, mask 0.
 class QrVersion2Encoder final {
@@ -272,12 +275,35 @@ bool SyncTypeWindow::create(HINSTANCE instance) {
     close_rect_ = RECT{width_ - scaled(38), scaled(4), width_ - scaled(6), scaled(36)};
     copy_rect_ = RECT{width_ / 2 - scaled(64), height_ - scaled(48),
                       width_ / 2 + scaled(64), height_ - scaled(16)};
+    address_label_ = ::CreateWindowExW(
+        0, L"STATIC", local_ip_.c_str(),
+        WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX,
+        scaled(20), scaled(94), width_ - scaled(40), scaled(32),
+        window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_local_ip)),
+        instance_, nullptr);
+    copy_button_ = ::CreateWindowExW(
+        0, L"BUTTON", L"Copy IP",
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+        copy_rect_.left, copy_rect_.top,
+        copy_rect_.right - copy_rect_.left, copy_rect_.bottom - copy_rect_.top,
+        window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_copy_ip)),
+        instance_, nullptr);
+    if (address_label_ == nullptr || copy_button_ == nullptr) {
+        destroy();
+        return false;
+    }
     RECT work_area{};
     ::SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
     const int x = work_area.left + ((work_area.right - work_area.left - width_) / 2);
     const int y = work_area.top + ((work_area.bottom - work_area.top - height_) / 2);
     ::SetWindowPos(window_, nullptr, x, y, width_, height_, SWP_NOZORDER);
     ui::apply_window_treatment(window_, width_, height_, scaled(10));
+    if (message_font_ != nullptr) {
+        ::SendMessageW(address_label_, WM_SETFONT,
+                       reinterpret_cast<WPARAM>(message_font_), TRUE);
+        ::SendMessageW(copy_button_, WM_SETFONT,
+                       reinterpret_cast<WPARAM>(message_font_), TRUE);
+    }
     refresh_network_info();
     return true;
 }
@@ -302,6 +328,9 @@ void SyncTypeWindow::rebuild_fonts() {
 void SyncTypeWindow::refresh_network_info() {
     local_ip_ = detect_local_ipv4();
     status_text_.clear();
+    if (address_label_ != nullptr) {
+        ::SetWindowTextW(address_label_, local_ip_.c_str());
+    }
 }
 
 void SyncTypeWindow::copy_address() {
@@ -395,12 +424,6 @@ void SyncTypeWindow::paint(HDC device_context) {
                   L"Open SyncType on the other device and scan this QR or enter the IP:",
                   RECT{scaled(20), scaled(48), width_ - scaled(20), scaled(92)},
                   ui::theme_text(), DT_CENTER | DT_WORDBREAK);
-    if (address_font_ != nullptr) {
-        ::SelectObject(device_context, address_font_);
-    }
-    ui::draw_text(device_context, local_ip_.c_str(),
-                  RECT{scaled(20), scaled(94), width_ - scaled(20), scaled(126)},
-                  ui::theme_text(), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     const int qr_box_size = scaled(203);
     const int qr_x = (width_ - qr_box_size) / 2;
@@ -431,13 +454,6 @@ void SyncTypeWindow::paint(HDC device_context) {
     if (message_font_ != nullptr) {
         ::SelectObject(device_context, message_font_);
     }
-    ui::fill_rounded(device_context, copy_rect_,
-                     copy_hover_ ? ui::theme_surface_hover() : ui::theme_surface_raised(),
-                     scaled(ui::metrics::radius_medium));
-    ui::frame_rounded(device_context, copy_rect_, ui::theme_control_border(),
-                      scaled(ui::metrics::radius_medium));
-    ui::draw_text(device_context, L"Copy IP", copy_rect_, ui::theme_text(),
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     ui::draw_text(device_context,
                   L"Local address preview only — pairing transport is not enabled in this build.",
                   RECT{scaled(18), height_ - scaled(82), width_ - scaled(18), height_ - scaled(54)},
@@ -480,6 +496,35 @@ LRESULT SyncTypeWindow::handle_message(UINT message, WPARAM w_param, LPARAM l_pa
     switch (message) {
     case WM_ERASEBKGND:
         return TRUE;
+    case WM_DRAWITEM: {
+        const auto* item = reinterpret_cast<const DRAWITEMSTRUCT*>(l_param);
+        if (item != nullptr && item->CtlID == control_copy_ip) {
+            const RECT bounds = item->rcItem;
+            ui::fill_rounded(item->hDC, bounds,
+                             (item->itemState & ODS_SELECTED) != 0
+                                 ? ui::theme_surface_pressed()
+                                 : ui::theme_surface_raised(),
+                             scaled(ui::metrics::radius_medium));
+            ui::frame_rounded(item->hDC, bounds, ui::theme_control_border(),
+                              scaled(ui::metrics::radius_medium));
+            ui::draw_text(item->hDC, L"Copy IP", bounds, ui::theme_text(),
+                          DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            return TRUE;
+        }
+        break;
+    }
+    case WM_CTLCOLORSTATIC: {
+        HDC context = reinterpret_cast<HDC>(w_param);
+        ::SetTextColor(context, ui::theme_text());
+        ::SetBkMode(context, TRANSPARENT);
+        return reinterpret_cast<LRESULT>(::GetStockObject(NULL_BRUSH));
+    }
+    case WM_COMMAND:
+        if (LOWORD(w_param) == control_copy_ip && HIWORD(w_param) == BN_CLICKED) {
+            copy_address();
+            return 0;
+        }
+        break;
     case WM_PAINT: {
         PAINTSTRUCT paint_state{};
         HDC device_context = ::BeginPaint(window_, &paint_state);
@@ -516,8 +561,6 @@ LRESULT SyncTypeWindow::handle_message(UINT message, WPARAM w_param, LPARAM l_pa
         const POINT point{GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param)};
         if (::PtInRect(&close_rect_, point) != FALSE) {
             hide();
-        } else if (::PtInRect(&copy_rect_, point) != FALSE) {
-            copy_address();
         } else if (point.y <= scaled(40)) {
             dragging_ = true;
             ::GetCursorPos(&drag_cursor_);
@@ -542,9 +585,19 @@ LRESULT SyncTypeWindow::handle_message(UINT message, WPARAM w_param, LPARAM l_pa
         width_ = scaled(360);
         height_ = scaled(410);
         rebuild_fonts();
+        if (address_label_ != nullptr) {
+            ::SetWindowPos(address_label_, nullptr, scaled(20), scaled(94),
+                           width_ - scaled(40), scaled(32), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         close_rect_ = RECT{width_ - scaled(38), scaled(4), width_ - scaled(6), scaled(36)};
         copy_rect_ = RECT{width_ / 2 - scaled(64), height_ - scaled(48),
                           width_ / 2 + scaled(64), height_ - scaled(16)};
+        if (copy_button_ != nullptr) {
+            ::SetWindowPos(copy_button_, nullptr, copy_rect_.left, copy_rect_.top,
+                           copy_rect_.right - copy_rect_.left,
+                           copy_rect_.bottom - copy_rect_.top,
+                           SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         const auto* suggested = reinterpret_cast<const RECT*>(l_param);
         if (suggested != nullptr) {
             ::SetWindowPos(window_, nullptr, suggested->left, suggested->top,
