@@ -73,6 +73,7 @@ target_link_libraries(suborno_windows_tsf PRIVATE
     Shlwapi.lib
     User32.lib
     Uuid.lib
+    Ws2_32.lib
 )
 suborno_configure_target(suborno_windows_tsf)
 # The five Dll* exports stay non-PRIVATE so the in-process lifecycle smoke
@@ -92,8 +93,10 @@ add_executable(suborno_app WIN32
     app_paths.cpp
     app/application.cpp
     app/main.cpp
+    app/layout_editor_window.cpp
     app/menu_popup.cpp
     app/osk_window.cpp
+    app/sync_type_window.cpp
     app/topbar.cpp
     app/ui_accessibility.cpp
     tsf/guids.cpp
