@@ -2,8 +2,7 @@
 
 // System-tray shell of the standalone typing host. The tray is the only
 // visible surface of the zero-dependency mode: it shows whether Bangla
-// typing is on, exposes the toggle, opens the existing Suborno settings app
-// when the TSF IME is installed, and exits the host.
+// typing is on, exposes the toggle, opens the Suborno settings app, and exits the host.
 
 #include <Windows.h>
 #include <functional>
