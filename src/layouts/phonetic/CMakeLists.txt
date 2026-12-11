@@ -4,6 +4,7 @@ add_library(suborno_phonetic STATIC
     suborno_phonetic_layout.cpp
     suborno_classic_layout.cpp
     suborno_smart_layout.cpp
+    avro_phonetic_layout.cpp
     rule_based_phonetic_layout.cpp
     phonetic_input_session.cpp
     phonetic_parser.cpp

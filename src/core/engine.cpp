@@ -10,6 +10,7 @@
 #include "suborno/layouts/national/national_layout.hpp"
 #include "suborno/layouts/phonetic/suborno_smart_layout.hpp"
 #include "suborno/layouts/phonetic/suborno_classic_layout.hpp"
+#include "suborno/layouts/phonetic/avro_phonetic_layout.hpp"
 #include "suborno/layouts/phonetic/suborno_phonetic_layout.hpp"
 #include "suborno/layouts/probhat/probhat_layout.hpp"
 #include "suborno/settings/settings.hpp"
@@ -55,6 +56,9 @@ Engine::Engine() {
     layouts_.register_layout("suborno-smart",
                              std::make_unique<layouts::SubornoSmartLayout>(),
                              layout::LayoutMetadata{"suborno-smart", "Suborno Smart", "1"});
+    layouts_.register_layout("avro-phonetic",
+                             std::make_unique<layouts::AvroPhoneticLayout>(),
+                             layout::LayoutMetadata{"avro-phonetic", "Avro", "1"});
     layouts_.register_layout("khipro",
                              std::make_unique<layouts::KhiproLayout>(),
                              layout::LayoutMetadata{"khipro", "Khipro", "1"});

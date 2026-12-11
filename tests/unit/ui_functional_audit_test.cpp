@@ -171,7 +171,7 @@ TEST(UIAuditSettingsPages, GeneralPageEveryControlKeyRoundTripsThroughSave) {
 
 TEST(UIAuditSettingsPages, DefaultLayoutDropdownCoversAllSevenRegisteredLayouts) {
     TempFile file("suborno_audit_layout_dropdown.conf");
-    suborno::core::Engine engine;  // registers the 7 shipped layouts
+    suborno::core::Engine engine;  // registers the 8 shipped layouts
 
     const char* ids[] = {"english",
                          "suborno-phonetic",
@@ -610,7 +610,7 @@ TEST(UIAuditNegative, UnknownSavedLayoutIdCorrectedOnEngineStart) {
 TEST(UIAuditOsk, PreviewLabelsForEveryRegisteredLayout) {
     suborno::core::Engine engine;
     const char* bangla_layouts[] = {
-        "suborno-phonetic", "suborno-classic", "suborno-smart", "khipro", "probhat", "national"};
+        "suborno-phonetic", "suborno-classic", "suborno-smart", "avro-phonetic", "khipro", "probhat", "national"};
     // English mode: OSK letters preview as themselves (passthrough).
 
     ASSERT_TRUE(engine.set_active_layout("english"));

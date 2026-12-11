@@ -148,6 +148,7 @@ TEST(EngineTest, RegistersEnglishPassthroughLayoutWithCleanNames) {
                            "suborno-phonetic",
                            "suborno-classic",
                            "suborno-smart",
+                           "avro-phonetic",
                            "khipro",
                            "probhat",
                            "national"}) {
@@ -179,6 +180,8 @@ TEST(EngineTest, LayoutDisplayNamesAreCorrectAndScriptClean) {
         "(Suborno Classic)",
         "suborno-smart",
         "Suborno Smart",
+        "avro-phonetic",
+        "Avro",
         "khipro",
         "Khipro",
         "probhat",
