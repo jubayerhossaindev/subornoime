@@ -4336,90 +4336,122 @@ class Application final : public ui_access::ElementSource {
     // right-click and the topbar context menu share it).
 
     void show_tray_menu_at(POINT at) {
-        // Reference tray-menu order (Screenshot_24) mapped onto real Suborno
-
-        // actions; Enable/Disable and Uninstall are preserved features. The
-
-        // same builder backs the topbar right-click context menu.
-
         HMENU menu = ::CreatePopupMenu();
         HMENU layouts_menu = ::CreatePopupMenu();
-        HMENU fonts = ::CreatePopupMenu();
-        if (menu == nullptr || layouts_menu == nullptr || fonts == nullptr) {
-            if (menu != nullptr) {
-                ::DestroyMenu(menu);
-            }
-            if (layouts_menu != nullptr) {
-                ::DestroyMenu(layouts_menu);
-            }
-            if (fonts != nullptr) {
-                ::DestroyMenu(fonts);
+        HMENU fonts_menu = ::CreatePopupMenu();
+        HMENU themes_menu = ::CreatePopupMenu();
+        HMENU suggestions_menu = ::CreatePopupMenu();
+        HMENU learning_menu = ::CreatePopupMenu();
+        if (menu == nullptr || layouts_menu == nullptr || fonts_menu == nullptr
+            || themes_menu == nullptr || suggestions_menu == nullptr || learning_menu == nullptr) {
+            const HMENU candidates[]{menu, layouts_menu, fonts_menu, themes_menu,
+                                     suggestions_menu, learning_menu};
+            for (HMENU candidate : candidates) {
+                if (candidate != nullptr) {
+                    ::DestroyMenu(candidate);
+                }
             }
             return;
         }
-        bool enabled = false;
-        const HRESULT result = standalone_host_enabled(enabled);
+
+        bool typing_enabled = false;
+        const HRESULT typing_status = standalone_host_enabled(typing_enabled);
         const wchar_t* toggle_label =
-            SUCCEEDED(result) && enabled
+            SUCCEEDED(typing_status) && typing_enabled
                 ? ui::text("topbar.menu.disable", L"Disable Bangla typing")
                 : ui::text("topbar.menu.enable", L"Enable Bangla typing");
-        ::AppendMenuW(
-            menu, MF_STRING, menu_show_topbar, ui::text("topbar.menu.show_topbar", L"Show Topbar"));
-        ::CheckMenuItem(menu,
-                        menu_show_topbar,
-                        topbar_visible_ ? MF_BYCOMMAND | MF_CHECKED : MF_BYCOMMAND | MF_UNCHECKED);
+        const auto append_item = [](HMENU target, UINT id, const wchar_t* label, bool checked) {
+            const UINT flags = MF_STRING | (checked ? MF_CHECKED : MF_UNCHECKED);
+            return ::AppendMenuW(target, flags, id, label) != FALSE;
+        };
+
+        append_item(menu, menu_show_topbar,
+                    ui::text("topbar.menu.show_topbar", L"Show Topbar"), topbar_visible_);
         for (std::size_t index = 0; index < layouts.size(); ++index) {
             const bool selected = engine_->settings().active_layout_id == layouts[index].id;
-            ::AppendMenuW(layouts_menu,
-                          MF_STRING | (selected ? MF_CHECKED : MF_UNCHECKED),
-                          menu_layout_first + static_cast<UINT>(index),
-                          layouts[index].name);
+            append_item(layouts_menu,
+                        menu_layout_first + static_cast<UINT>(index),
+                        layouts[index].name,
+                        selected);
         }
-        ::AppendMenuW(menu,
-                      MF_POPUP,
-                      reinterpret_cast<UINT_PTR>(layouts_menu),
+        ::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(layouts_menu),
                       ui::text("topbar.menu.layout", L"Keyboard Layout"));
 
-        // Font submenu: same options as Settings → Interface, applied live.
-
         const std::wstring active_font = effective_font_family(engine_->settings());
-        ::AppendMenuW(fonts,
-                      MF_STRING | (active_font.empty() ? MF_CHECKED : MF_UNCHECKED),
-                      menu_font_default,
-                      ui::text("topbar.menu.font_system_default", L"System Default"));
-        const std::vector<std::wstring>& font_options = bangla_font_options();
+        append_item(fonts_menu, menu_font_default,
+                    ui::text("topbar.menu.font_system_default", L"System Default"),
+                    active_font.empty());
+        const auto& font_options = bangla_font_options();
         for (std::size_t index = 0; index < font_options.size(); ++index) {
-            const bool selected = ::_wcsicmp(active_font.c_str(), font_options[index].c_str()) == 0;
-            ::AppendMenuW(fonts,
-                          MF_STRING | (selected ? MF_CHECKED : MF_UNCHECKED),
-                          menu_font_first + static_cast<UINT>(index),
-                          font_options[index].c_str());
+            const bool selected =
+                ::_wcsicmp(active_font.c_str(), font_options[index].c_str()) == 0;
+            append_item(fonts_menu,
+                        menu_font_first + static_cast<UINT>(index),
+                        font_options[index].c_str(),
+                        selected);
         }
-        ::AppendMenuW(menu,
-                      MF_POPUP,
-                      reinterpret_cast<UINT_PTR>(fonts),
+        ::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(fonts_menu),
                       ui::text("topbar.menu.font", L"Font"));
 
-        ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        ::AppendMenuW(
-            menu, MF_STRING, menu_osk, ui::text("topbar.menu.osk", L"On-Screen Keyboard…"));
-        ::AppendMenuW(
-            menu, MF_STRING, menu_open_settings, ui::text("topbar.menu.settings", L"Settings…"));
-        ::AppendMenuW(menu, MF_STRING, menu_toggle_input, toggle_label);
-        ::AppendMenuW(
-            menu, MF_STRING, menu_updates, ui::text("topbar.menu.updates", L"Check for Updates…"));
-        ::AppendMenuW(menu,
-                      MF_STRING,
-                      menu_documentation,
-                      ui::text("topbar.menu.documentation", L"Documentation"));
-        ::AppendMenuW(menu,
-                      MF_STRING,
-                      menu_clear_learnt,
+        constexpr std::array<std::pair<const char*, const wchar_t*>, 11> theme_options{{
+            {"suborno-dark", L"Suborno Default"},
+            {"suborno-air", L"Suborno Air"},
+            {"suborno-blue", L"Suborno Blue"},
+            {"suborno-classic", L"Suborno Classic"},
+            {"suborno-cream", L"Suborno Cream"},
+            {"suborno-glass", L"Suborno Glass"},
+            {"suborno-light", L"Suborno Light"},
+            {"suborno-mist", L"Suborno Mist"},
+            {"suborno-pearl", L"Suborno Pearl"},
+            {"suborno-silk", L"Suborno Silk"},
+            {"system", L"System (Windows)"}
+        }};
+        const std::string active_theme = engine_->settings().ui.theme_id;
+        for (std::size_t index = 0; index < theme_options.size(); ++index) {
+            append_item(themes_menu,
+                        menu_theme_first + static_cast<UINT>(index),
+                        theme_options[index].second,
+                        active_theme == theme_options[index].first);
+        }
+        ::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(themes_menu),
+                      ui::text("topbar.menu.quick_theme", L"Quick Theme"));
+
+        const auto& live_settings = engine_->settings();
+        append_item(suggestions_menu, menu_suggestion_show,
+                    ui::text("topbar.menu.suggestion_bar", L"Show Suggestion Bar"),
+                    live_settings.ui.show_candidate_window);
+        append_item(suggestions_menu, menu_suggestion_next_word,
+                    ui::text("topbar.menu.next_word", L"Next Word Prediction"),
+                    live_settings.ui.next_word_prediction_enabled);
+        ::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(suggestions_menu),
+                      ui::text("topbar.menu.suggestions", L"Suggestion Bar"));
+
+        ::AppendMenuW(learning_menu, MF_STRING, menu_learning_clear_words,
                       ui::text("topbar.menu.clear_learnt", L"Clear Learnt Words…"));
-        ::AppendMenuW(
-            menu, MF_STRING, menu_apps, ui::text("topbar.menu.uninstall", L"Uninstall Suborno"));
+        ::AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(learning_menu),
+                      ui::text("topbar.menu.learning", L"Learning…"));
+
         ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        ::AppendMenuW(menu, MF_STRING, menu_exit, ui::text("topbar.menu.exit", L"Exit"));
+        append_item(menu, menu_osk,
+                    ui::text("topbar.menu.osk", L"On-Screen Keyboard…"), false);
+        append_item(menu, menu_layout_editor,
+                    ui::text("topbar.menu.layout_editor", L"Keyboard Layout Editor…"), false);
+        append_item(menu, menu_sync_type,
+                    ui::text("topbar.menu.sync_type", L"SyncType…"), false);
+        append_item(menu, menu_open_settings,
+                    ui::text("topbar.menu.settings", L"Settings…"), false);
+        append_item(menu, menu_toggle_input, toggle_label,
+                    SUCCEEDED(typing_status) && typing_enabled);
+        append_item(menu, menu_updates,
+                    ui::text("topbar.menu.updates", L"Check for Updates…"), false);
+        append_item(menu, menu_documentation,
+                    ui::text("topbar.menu.documentation", L"Documentation"), false);
+        append_item(menu, menu_about,
+                    ui::text("topbar.menu.license", L"About / License & Credits…"), false);
+        append_item(menu, menu_apps,
+                    ui::text("topbar.menu.uninstall", L"Uninstall Suborno"), false);
+        ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        append_item(menu, menu_exit, ui::text("topbar.menu.exit", L"Exit"), false);
 
         ::SetForegroundWindow(window_);
         ::TrackPopupMenu(menu,
@@ -4430,6 +4462,7 @@ class Application final : public ui_access::ElementSource {
                          window_,
                          nullptr);
         ::PostMessageW(window_, WM_NULL, 0, 0);
+        // Destroying the root menu also destroys all attached submenus.
         ::DestroyMenu(menu);
     }
 
@@ -4446,12 +4479,20 @@ class Application final : public ui_access::ElementSource {
             save_font({});
             return;
         }
-        if (id >= menu_font_first) {
+        if (id >= menu_font_first && id < menu_theme_first) {
             const std::size_t index = static_cast<std::size_t>(id - menu_font_first);
             const std::vector<std::wstring>& fonts = bangla_font_options();
             if (index < fonts.size()) {
                 save_font(fonts[index]);
             }
+            return;
+        }
+        if (id >= menu_theme_first && id < menu_theme_first + 11U) {
+            constexpr std::array<std::string_view, 11> theme_ids{
+                "suborno-dark", "suborno-air", "suborno-blue", "suborno-classic",
+                "suborno-cream", "suborno-glass", "suborno-light", "suborno-mist",
+                "suborno-pearl", "suborno-silk", "system"};
+            select_theme(std::string(theme_ids[static_cast<std::size_t>(id - menu_theme_first)]));
             return;
         }
         switch (id) {
@@ -4461,6 +4502,21 @@ class Application final : public ui_access::ElementSource {
             break;
         case menu_osk:
             toggle_osk();
+            break;
+        case menu_layout_editor:
+            show_layout_editor();
+            break;
+        case menu_sync_type:
+            show_sync_type();
+            break;
+        case menu_suggestion_show:
+            toggle_candidate_window();
+            break;
+        case menu_suggestion_next_word:
+            toggle_next_word_prediction();
+            break;
+        case menu_learning_clear_words:
+            clear_learnt_words_from_ui();
             break;
         case menu_updates:
             open_web_link(window_,
