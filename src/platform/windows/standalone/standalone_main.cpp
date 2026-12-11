@@ -4,11 +4,9 @@
 
 // WHY THIS EXISTS
 
-// The TSF IME (suborno_windows_tsf.dll) is the "full IME" experience, but it
+// The TSF implementation remains in the source tree for compatibility tests,
 
-// lives inside Windows' input-language model: the Bengali input language must
-
-// exist in Settings, and Win+Space (or the language bar) switches to it. The
+// but the installed Windows experience uses this independent keyboard host. The
 
 // tools this project competes with — legacy standalone keyboards (hook + SendInput +
 
@@ -235,7 +233,7 @@ void open_settings_app() {
     if (!std::filesystem::exists(settings_exe)) {
         ::MessageBoxW(nullptr,
                       L"SubornoStandalone.exe-র পাশে Suborno.exe পাওয়া যায়নি। "
-                      L"TSF IME ইনস্টল থাকলে সেটিংস অ্যাপ এখানে থাকবে।",
+                      L"সেটিংস অ্যাপটি একই ফোল্ডারে থাকতে হবে.",
                       L"Suborno Standalone",
                       MB_OK | MB_ICONINFORMATION);
         return;
