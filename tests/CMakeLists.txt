@@ -45,7 +45,6 @@ add_executable(suborno_unit_tests
     unit/coverage_unicode_test.cpp
     unit/tools_coverage_test.cpp
     unit/coverage_final_gaps_test.cpp
-    unit/ui_strings_test.cpp
     unit/standalone_typing_controller_test.cpp
     unit/key_event_matrix_test.cpp
     unit/candidate_navigation_test.cpp

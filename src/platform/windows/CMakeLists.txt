@@ -88,31 +88,48 @@ if(MSVC AND SUBORNO_ENABLE_MSVC_ANALYSIS)
     suborno_mark_dependency_headers_external(suborno_windows_tsf WIL::WIL)
 endif()
 
+# Native desktop UI copied from BanglaIME and retained as a Win32-only
+# presentation layer. Its preview engine is isolated under windows/engine;
+# production text composition continues to use suborno_core in the TSF DLL.
 add_executable(suborno_app WIN32
     "${CMAKE_CURRENT_BINARY_DIR}/suborno_app.rc"
     app_paths.cpp
-    app/application.cpp
     app/main.cpp
-    app/layout_editor_window.cpp
-    app/menu_popup.cpp
-    app/osk_window.cpp
-    app/sync_type_window.cpp
-    app/topbar.cpp
-    app/ui_accessibility.cpp
-    tsf/guids.cpp
+    app/AboutWindow.cpp
+    app/LayoutEditorWindow.cpp
+    app/OskWindow.cpp
+    app/SettingsWindow.cpp
+    app/SyncTypeWindow.cpp
+    app/ThemeDraw.cpp
+    app/ThemedMenu.cpp
+    app/TopbarWindow.cpp
+    tsf/Globals.cpp
+    tsf/RegKey.cpp
+    tsf/SettingsStore.cpp
+    engine/Unicode.cpp
+    engine/ImeEngine.cpp
+    engine/Dictionary.cpp
+    engine/BornoPhonetic.cpp
+    engine/AvroPhonetic.cpp
+    engine/FixedLayouts.cpp
+    engine/KhiproEngine.cpp
 )
 set_target_properties(suborno_app PROPERTIES OUTPUT_NAME "Suborno")
-target_include_directories(suborno_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(suborno_app PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}"
+    "${PROJECT_SOURCE_DIR}/include"
+)
 target_link_libraries(suborno_app PRIVATE
     Advapi32.lib
-    # The topbar's native tooltips use InitCommonControlsEx (common controls).
     Comctl32.lib
     Gdi32.lib
     Ole32.lib
+    OleAut32.lib
     Shell32.lib
     suborno_core
     User32.lib
     Uuid.lib
+    Ws2_32.lib
 )
 suborno_configure_target(suborno_app)
 
