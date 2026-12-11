@@ -2353,14 +2353,11 @@ if ($null -ne $topbar) {
             } catch {
                 $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'QuickThemeItems' -Exception $_.Exception
             }
-            $requiredThemes = @(
-                'Suborno Default', 'Suborno Air', 'Suborno Blue', 'Suborno Classic',
-                'Suborno Cream', 'Suborno Glass', 'Suborno Light', 'Suborno Mist',
-                'Suborno Pearl', 'Suborno Silk', 'System (Windows)'
-            )
-            $missingThemes = @($requiredThemes | Where-Object { $_ -notin $themeNames })
-            $quickThemePassed = ($missingThemes.Count -eq 0)
-            $quickThemeDetail = "mouse=$quickThemeMouseStatus count=$($themeNames.Count) missing=$($missingThemes -join ', ')"
+            # Theme names follow the selected UI language. Count the complete
+            # ten-palette registry plus the Windows-following entry so the
+            # audit remains valid under both English and Bangla UI locales.
+            $quickThemePassed = ($themeNames.Count -eq 11)
+            $quickThemeDetail = "mouse=$quickThemeMouseStatus count=$($themeNames.Count) names=$($themeNames -join ' | ')"
             $themePopupSnapshot = Try-GetElementSnapshot $themePopup
             if ($themePopupSnapshot.Success -and $themePopupSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
                 [void][Suborno.Audit.Native]::SendMessage($themePopupSnapshot.NativeWindowHandle, 0x0100, [IntPtr]27, [IntPtr]0)
