@@ -273,9 +273,6 @@
       "SET-F-BTN-02",
       "SET-F-MODEL-01"
     ],
-    "TOAST-element": [
-      "TST-SHOW-01"
-    ],
     "ABT-buttons": [
       "ABT-BTN-01",
       "ABT-BTN-02",
@@ -327,9 +324,9 @@
     ],
     "TOP-zone.close": [
       "TOP-ZONE-04"
+    ],
+    "TOAST-ABSENT": [
+      "TST-ABSENT-01"
     ]
-  },
-  "TOAST-ABSENT": [
-    "TST-ABSENT-01"
-  ]
+  }
 }
