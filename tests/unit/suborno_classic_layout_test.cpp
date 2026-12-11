@@ -98,6 +98,10 @@ TEST(SubornoClassicLayoutTest, AutocorrectLayerMatchesLegacyEngine) {
     // dhaka -> "Dhaka" -> ঢাকা (with correction), ধাকা without.
     EXPECT_EQ(layout.transliterate("dhaka"), "\u09A2\u09BE\u0995\u09BE");
     compat::set_phonetic_correction(false);
+    ASSERT_FALSE(compat::get_phonetic_correction());
+    std::string uncorrected;
+    EXPECT_FALSE(apply_autocorrect_gate("dhaka", uncorrected));
+    EXPECT_EQ(uncorrected, "dhaka");
     EXPECT_EQ(layout.transliterate("dhaka"), "\u09A7\u09BE\u0995\u09BE");
     compat::set_phonetic_correction(true);
 

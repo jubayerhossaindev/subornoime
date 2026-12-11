@@ -373,7 +373,7 @@ TEST(CompatParityTest, ReproducesOriginalLegacyEngineOutputs) {
     compat::set_phonetic_correction(false);
     ASSERT_FALSE(compat::get_phonetic_correction());
     std::string uncorrected;
-    EXPECT_FALSE(compat::apply_autocorrect_gate("dhaka", uncorrected));
+    EXPECT_FALSE(apply_autocorrect_gate("dhaka", uncorrected));
     EXPECT_EQ(uncorrected, "dhaka");
 
     for (const ParityRow& row : parity_rows) {

@@ -78,6 +78,10 @@ TEST(SubornoSmartLayoutTest, SupportsRephPhalaAndSpecialSigns) {
     // respells the buffer, so the bare conjunct is asserted with the
     // legacy reference IME switch off (same temporary bypass legacy reference IME itself uses).
     compat::set_phonetic_correction(false);
+    ASSERT_FALSE(compat::get_phonetic_correction());
+    std::string uncorrected;
+    EXPECT_FALSE(apply_autocorrect_gate("km", uncorrected));
+    EXPECT_EQ(uncorrected, "km");
     EXPECT_EQ(layout.transliterate("km"), "\u0995\u09CD\u09AE");
     compat::set_phonetic_correction(true);
     EXPECT_EQ(layout.transliterate("rri"), "\u098B");
@@ -107,6 +111,10 @@ TEST(SubornoSmartLayoutTest, AutocorrectLayerMatchesLegacyEngine) {
 
     EXPECT_EQ(layout.transliterate("dhaka"), "\u09A2\u09BE\u0995\u09BE");
     compat::set_phonetic_correction(false);
+    ASSERT_FALSE(compat::get_phonetic_correction());
+    std::string uncorrected;
+    EXPECT_FALSE(apply_autocorrect_gate("dhaka", uncorrected));
+    EXPECT_EQ(uncorrected, "dhaka");
     EXPECT_EQ(layout.transliterate("dhaka"), "\u09A7\u09BE\u0995\u09BE");
     compat::set_phonetic_correction(true);
 
