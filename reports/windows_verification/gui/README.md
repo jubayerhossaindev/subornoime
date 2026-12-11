@@ -48,7 +48,7 @@ unevidenced PASS upgrades by design.
 | `mouse_keyboard_event_tests.md` | §11 |
 | `osk_functional_tests.md` | §12 |
 | `candidate_window_tests.md` | §9/§13 |
-| `topbar_toast_tests.md` | §13-E |
+| `topbar_tests.md` | §13-E |
 | `tray_tests.md` | §13-F |
 | `settings_persistence_tests.md` | §14 |
 | `complete_user_journeys.md` | §13 |
