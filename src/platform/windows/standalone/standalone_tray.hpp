@@ -11,6 +11,11 @@
 
 namespace suborno::platform::windows::standalone {
 
+inline constexpr wchar_t standalone_tray_window_class[] = L"SubornoStandaloneTray";
+inline constexpr wchar_t standalone_tray_window_title[] = L"Suborno Standalone";
+inline constexpr UINT standalone_toggle_message = WM_APP + 2;
+inline constexpr UINT standalone_query_enabled_message = WM_APP + 3;
+
 class StandaloneTray final {
   public:
     struct Callbacks final {
