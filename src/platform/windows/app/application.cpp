@@ -3639,11 +3639,15 @@ class Application final : public ui_access::ElementSource {
                     ToastKind kind,
                     const wchar_t* placeholder = nullptr,
                     const wchar_t* value = nullptr) {
-        if (window_ == nullptr || smoke_test_) {
-            return;
-        }
-        const std::wstring message = ui::format_text(ui::text(key, fallback), placeholder, value);
-        toast_.show(window_, message.c_str(), kind);
+        // Suborno follows the quiet notification policy of the BanglaIME
+        // reference UI: routine saves, layout changes, font changes, and
+        // typing-state toggles never create transient popup notifications.
+        // Native error dialogs and the persistent tray tooltip remain intact.
+        (void)key;
+        (void)fallback;
+        (void)kind;
+        (void)placeholder;
+        (void)value;
     }
 
     // Persists a font picked from the tray menu / topbar menu immediately.
