@@ -423,6 +423,11 @@ void LayoutEditorWindow::refresh_theme() {
         ::DeleteObject(edit_brush_);
     }
     edit_brush_ = ::CreateSolidBrush(ui::theme_surface_raised());
+    for (HWND button : layout_buttons_) {
+        if (button != nullptr) {
+            ::InvalidateRect(button, nullptr, FALSE);
+        }
+    }
     ::InvalidateRect(window_, nullptr, TRUE);
 }
 
