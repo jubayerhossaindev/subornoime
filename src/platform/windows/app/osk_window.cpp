@@ -143,69 +143,66 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
         return ui::scaled(dpi, pixels);
     }
 
-    // Flat key model: three letter/digit rows plus the special bottom row.
+    static constexpr int flat_key_count = 56;
 
-    // Special keys: 30 = Shift, 31 = Space, 32 = Backspace, 33 = Enter.
+    int row_for_key(int flat, int& column) const noexcept {
+        if (flat < 0 || flat >= flat_key_count) {
+            column = -1;
+            return -1;
+        }
+        int remaining = flat;
+        for (std::size_t row = 0; row < keyboard_rows.size(); ++row) {
+            const int count = static_cast<int>(keyboard_rows[row].size());
+            if (remaining < count) {
+                column = remaining;
+                return static_cast<int>(row);
+            }
+            remaining -= count;
+        }
+        column = -1;
+        return -1;
+    }
 
-    static constexpr int flat_key_count = 3 * 10 + 4;
-    static constexpr int special_shift = 30;
-    static constexpr int special_space = 31;
-    static constexpr int special_backspace = 32;
-    static constexpr int special_enter = 33;
-
-    struct KeyRect {
-        RECT rect;  // client pixels
-
-        int flat = -1;  // flat index or -1
-    };
+    const OskKeyDef& key_definition(int flat) const noexcept {
+        int column = -1;
+        const int row = row_for_key(flat, column);
+        if (row < 0 || column < 0) {
+            return keyboard_rows.front().front();
+        }
+        return keyboard_rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)];
+    }
 
     int key_base_y() const noexcept {
         return scaled(osk_padding + title_height + mode_row_height + key_gap);
     }
 
     RECT flat_key_rect(int flat) const noexcept {
-        RECT rect{};
-        const int row = flat / 10;
-        const int column = flat % 10;
-        const int base_y = key_base_y();
-        if (row < 3) {
-            rect.left = scaled(osk_padding) + column * scaled(key_stride);
-            rect.top = base_y + row * scaled(key_stride);
-            rect.right = rect.left + scaled(key_size);
-            rect.bottom = rect.top + scaled(key_size);
-            return rect;
+        int column = -1;
+        const int row = row_for_key(flat, column);
+        if (row < 0 || column < 0) {
+            return RECT{};
         }
-        // Bottom row: Shift / Space / Backspace / Enter in one line.
-
-        const int bottom_y = base_y + 3 * scaled(key_stride);
-        switch (flat) {
-        case special_shift:
-            rect = RECT{scaled(osk_padding),
-                        bottom_y,
-                        scaled(osk_padding) + scaled(key_stride * 2 - key_gap),
-                        bottom_y + scaled(key_size)};
-            break;
-        case special_space:
-            rect = RECT{scaled(osk_padding) + scaled(key_stride * 2),
-                        bottom_y,
-                        scaled(osk_padding) + scaled(key_stride * 7 - key_gap),
-                        bottom_y + scaled(key_size)};
-            break;
-        case special_backspace:
-            rect = RECT{scaled(osk_padding) + scaled(key_stride * 7),
-                        bottom_y,
-                        scaled(osk_padding) + scaled(key_stride * 9 - key_gap),
-                        bottom_y + scaled(key_size)};
-            break;
-        default:  // special_enter
-
-            rect = RECT{scaled(osk_padding) + scaled(key_stride * 9),
-                        bottom_y,
-                        scaled(osk_padding) + scaled(key_stride * 10 - key_gap),
-                        bottom_y + scaled(key_size)};
-            break;
+        const auto& row_keys = keyboard_rows[static_cast<std::size_t>(row)];
+        const int unit_width = scaled(key_unit_width);
+        const int gap_width = scaled(key_gap);
+        int x = scaled(osk_padding);
+        for (int index = 0; index < column; ++index) {
+            x += ::MulDiv(unit_width,
+                          row_keys[static_cast<std::size_t>(index)].width_units,
+                          100);
+            x += gap_width;
         }
-        return rect;
+        int width = ::MulDiv(unit_width,
+                             row_keys[static_cast<std::size_t>(column)].width_units,
+                             100);
+        if (column == static_cast<int>(row_keys.size()) - 1) {
+            const int row_right = scaled(osk_padding)
+                                  + ::MulDiv(unit_width, key_units_total, 100)
+                                  + gap_width * (static_cast<int>(row_keys.size()) - 1);
+            width = row_right - x;
+        }
+        const int top = key_base_y() + row * scaled(key_stride);
+        return RECT{x, top, x + width, top + scaled(key_size)};
     }
 
     RECT mode_button_rect(bool english) const noexcept {
@@ -229,7 +226,11 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     }
 
     int window_width() const noexcept {
-        return scaled(osk_padding * 2 + key_stride * 10 - key_gap);
+        const int unit_width = scaled(key_unit_width);
+        const int gap_width = scaled(key_gap);
+        const int row_width = ::MulDiv(unit_width, key_units_total, 100)
+                              + gap_width * 13;
+        return scaled(osk_padding * 2) + row_width;
     }
 
     int window_height() const noexcept {
