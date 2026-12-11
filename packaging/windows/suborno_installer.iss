@@ -78,7 +78,7 @@ WizardStyle=modern
 Uninstallable=yes
 UsePreviousAppDir=no
 CloseApplications=yes
-AppMutex=Local\Suborno.Desktop.Application
+AppMutex=Local\Suborno.Desktop.Application,Local\Suborno.Standalone.SingleInstance
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
