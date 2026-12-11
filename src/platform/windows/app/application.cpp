@@ -27,7 +27,6 @@
 #include "suborno/platform/windows/app/menu_popup.hpp"
 #include "suborno/platform/windows/app/osk_window.hpp"
 #include "suborno/platform/windows/app/resource.h"
-#include "suborno/platform/windows/app/toast_window.hpp"
 #include "suborno/platform/windows/app/topbar.hpp"
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
@@ -1863,7 +1862,6 @@ class Application final : public ui_access::ElementSource {
         apply_start_mode();
         setup_topbar();
         setup_osk();
-        toast_.create(instance_);  // optional UI: failure just means no toasts
 
         MSG message{};
         int message_result = 0;
@@ -2144,7 +2142,6 @@ class Application final : public ui_access::ElementSource {
             clear_pending_a11y_notifications();
             ++a11y_session_id_;
             a11y_alive_.reset();
-            toast_.shutdown();
             remove_tray_icon();
             if (hotkey_registered_) {
                 ::UnregisterHotKey(window_, layout_hotkey_id);
@@ -3227,7 +3224,7 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         refresh_status();
-        show_toast("toast.learnt_cleared", L"Learnt words cleared", ToastKind::success);
+        
     }
 
     void handle_settings_mouse_up(int x, int y) {
@@ -3453,13 +3450,11 @@ class Application final : public ui_access::ElementSource {
         refresh_status();
         // The language switch is the news worth announcing when it changed:
 
-        // the toast fires only on the success path (post-save, post-apply).
 
         if (settings.ui.language != previous_language) {
-            show_toast(
-                "toast.language_changed", L"Interface language changed", ToastKind::information);
+            
         } else {
-            show_toast("toast.settings_saved", L"Settings saved", ToastKind::success);
+            
         }
         staged_ = engine_->settings();
         build_pages();
@@ -3645,30 +3640,6 @@ class Application final : public ui_access::ElementSource {
         ::InvalidateRect(window_, nullptr, TRUE);
     }
 
-    // One themed toast near the notification area (optional UI — silently
-
-    // absent when the toast window could not be created). `key` is the
-
-    // narrow i18n lookup key (ui::text's key type); `fallback` and the
-
-    // optional {placeholder}/{value} pair are the wide display text.
-
-    void show_toast(const char* key,
-                    const wchar_t* fallback,
-                    ToastKind kind,
-                    const wchar_t* placeholder = nullptr,
-                    const wchar_t* value = nullptr) {
-        // Suborno follows the quiet notification policy of the BanglaIME
-        // reference UI: routine saves, layout changes, font changes, and
-        // typing-state toggles never create transient popup notifications.
-        // Native error dialogs and the persistent tray tooltip remain intact.
-        (void)key;
-        (void)fallback;
-        (void)kind;
-        (void)placeholder;
-        (void)value;
-    }
-
     // Persists a font picked from the tray menu / topbar menu immediately.
 
     void save_font(const std::wstring& family) {
@@ -3691,12 +3662,7 @@ class Application final : public ui_access::ElementSource {
         refresh_status();
         staged_ = engine_->settings();
         build_pages();
-        show_toast("toast.font_changed",
-                   L"Font: {font}",
-                   ToastKind::information,
-                   L"{font}",
-                   family.empty() ? ui::text("topbar.menu.font_system_default", L"System Default")
-                                  : family.c_str());
+        
     }
 
     void register_layout_hotkey() {
@@ -3767,13 +3733,7 @@ class Application final : public ui_access::ElementSource {
         staged_ = engine_->settings();
         build_pages();
         refresh_status();
-        show_toast(settings.input.preferred_encoding == suborno::settings::TextEncoding::ansi
-                       ? "toast.encoding_bijoy"
-                       : "toast.encoding_unicode",
-                   settings.input.preferred_encoding == suborno::settings::TextEncoding::ansi
-                       ? L"Encoding: Bijoy ANSI"
-                       : L"Encoding: Unicode",
-                   ToastKind::information);
+        
     }
 
     // Global shortcut: advance to the next layout in the visible order
@@ -4136,11 +4096,7 @@ class Application final : public ui_access::ElementSource {
 
         // came from a hotkey.
 
-        show_toast("toast.layout_switched",
-                   L"Layout: {layout}",
-                   ToastKind::information,
-                   L"{layout}",
-                   layout_display_name(layout_id));
+        
     }
 
     const wchar_t* layout_display_name(const char* layout_id) const noexcept {
@@ -4190,10 +4146,7 @@ class Application final : public ui_access::ElementSource {
         refresh_status();
         bool enabled_now = false;
         if (SUCCEEDED(standalone_host_enabled(enabled_now))) {
-            show_toast(
-                enabled_now ? "toast.standalone_host_enabled" : "toast.profile_disabled",
-                enabled_now ? L"Suborno Bangla typing is enabled" : L"Suborno Bangla typing is disabled",
-                enabled_now ? ToastKind::success : ToastKind::warning);
+            
         }
     }
 
@@ -4733,7 +4686,6 @@ class Application final : public ui_access::ElementSource {
     HFONT font_caption_ = nullptr;
     HFONT message_font_ = nullptr;
     UINT ui_dpi_ = 96;
-    ToastWindow toast_;
     std::shared_ptr<int> a11y_alive_ = std::make_shared<int>(0);
     std::mutex a11y_notify_mutex_;
     PendingA11yNotify pending_a11y_;
