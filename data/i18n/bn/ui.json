@@ -144,17 +144,6 @@
     "key.backspace": "Backspace",
     "key.enter": "Enter"
   },
-  "toast": {
-    "settings_saved": "সেটিংস সংরক্ষিত হয়েছে",
-    "layout_switched": "লেআউট: {layout}",
-    "font_changed": "ফন্ট: {font}",
-    "encoding_unicode": "এনকোডিং: ইউনিকোড",
-    "encoding_bijoy": "এনকোডিং: বিজয় ANSI",
-    "profile_enabled": "সুবর্ণ বাংলা টাইপিং চালু হয়েছে",
-    "profile_disabled": "সুবর্ণ বাংলা টাইপিং বন্ধ হয়েছে",
-    "learnt_cleared": "শেখা শব্দ মুছে ফেলা হয়েছে",
-    "language_changed": "ইন্টারফেসের ভাষা বদলে গেছে"
-  },
   "error": {
     "code_line": "ত্রুটি: {code}",
     "license_locate_failed": "সুবর্ণ লাইসেন্স ডকুমেন্টটি খুঁজে পায়নি।",
@@ -187,7 +176,6 @@
   "common": {
     "close": "বন্ধ করুন",
     "menu_popup": "সুবর্ণ মেনু",
-    "notification": "সুবর্ণ বিজ্ঞপ্তি",
     "app_name": "সুবর্ণ"
   }
 }
