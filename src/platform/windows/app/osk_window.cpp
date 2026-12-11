@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
+#include <cwctype>
+#include <vector>
 #include <cwchar>
 #include <memory>
 #include <utility>
@@ -19,61 +22,88 @@ namespace suborno::platform::windows::app {
 namespace {
 
 constexpr wchar_t osk_window_class[] = L"SubornoOskWindow";
-// 96-DPI design metrics.
-
+// Full 56-key QWERTY model with the BanglaIME reference row structure.
 constexpr int key_size = 36;
 constexpr int key_gap = 5;
 constexpr int key_stride = key_size + key_gap;
 constexpr int osk_padding = 12;
 constexpr int title_height = 36;
 constexpr int mode_row_height = 34;
-constexpr int osk_rows = 5;  // digits, QWERTY, home, bottom, space
+constexpr int osk_rows = 5;
+constexpr int key_unit_width = 44;
+constexpr int key_units_total = 1450;
 
-struct OskKeyDef {
-    UINT virtual_key;  // the key the OSK injects (its TSF-visible identity)
-
-    wchar_t base;  // the unshifted US character ('a'..'z', '0'..'9')
+enum class OskKeyKind : std::uint8_t {
+    character, tab, caps_lock, shift, control, space, backspace, enter
 };
 
-// The physical keys the OSK exposes, in visual order.
+struct OskKeyDef {
+    UINT virtual_key;
+    wchar_t base;
+    wchar_t shifted;
+    const wchar_t* special_label;
+    int width_units;
+    OskKeyKind kind;
+};
 
-constexpr std::array<std::array<OskKeyDef, 10>, 3> letter_rows{{
-    {{
-        {0x31, L'1'},
-        {0x32, L'2'},
-        {0x33, L'3'},
-        {0x34, L'4'},
-        {0x35, L'5'},
-        {0x36, L'6'},
-        {0x37, L'7'},
-        {0x38, L'8'},
-        {0x39, L'9'},
-        {0x30, L'0'},
-    }},
-    {{
-        {'Q', L'q'},
-        {'W', L'w'},
-        {'E', L'e'},
-        {'R', L'r'},
-        {'T', L't'},
-        {'Y', L'y'},
-        {'U', L'u'},
-        {'I', L'i'},
-        {'O', L'o'},
-        {'P', L'p'},
-    }},
-    {{
-        {'A', L'a'},
-        {'S', L's'},
-        {'D', L'd'},
-        {'F', L'f'},
-        {'G', L'g'},
-        {'H', L'h'},
-        {'J', L'j'},
-        {'K', L'k'},
-        {'L', L'l'},
-        {0, L'\0'},
-    }},
+constexpr OskKeyDef character_key(UINT key, wchar_t base, wchar_t shifted) noexcept {
+    return OskKeyDef{key, base, shifted, nullptr, 100, OskKeyKind::character};
+}
+constexpr OskKeyDef special_key(UINT key, const wchar_t* label,
+                                int width_units, OskKeyKind kind) noexcept {
+    return OskKeyDef{key, L'\0', L'\0', label, width_units, kind};
+}
+
+const std::array<std::vector<OskKeyDef>, 5> keyboard_rows{{
+    {
+        character_key(VK_OEM_3, static_cast<wchar_t>(96), L'~'),
+        character_key('1', L'1', L'!'), character_key('2', L'2', L'@'),
+        character_key('3', L'3', L'#'), character_key('4', L'4', L'$'),
+        character_key('5', L'5', L'%'), character_key('6', L'6', L'^'),
+        character_key('7', L'7', L'&'), character_key('8', L'8', L'*'),
+        character_key('9', L'9', L'('), character_key('0', L'0', L')'),
+        character_key(VK_OEM_MINUS, L'-', L'_'),
+        character_key(VK_OEM_PLUS, L'=', L'+'),
+        special_key(VK_BACK, L"⌫", 150, OskKeyKind::backspace)
+    },
+    {
+        special_key(VK_TAB, L"Tab", 150, OskKeyKind::tab),
+        character_key('Q', L'q', L'Q'), character_key('W', L'w', L'W'),
+        character_key('E', L'e', L'E'), character_key('R', L'r', L'R'),
+        character_key('T', L't', L'T'), character_key('Y', L'y', L'Y'),
+        character_key('U', L'u', L'U'), character_key('I', L'i', L'I'),
+        character_key('O', L'o', L'O'), character_key('P', L'p', L'P'),
+        character_key(VK_OEM_4, L'[', L'{'),
+        character_key(VK_OEM_6, L']', L'}'),
+        character_key(VK_OEM_5, static_cast<wchar_t>(92), L'|')
+    },
+    {
+        special_key(VK_CAPITAL, L"Caps", 175, OskKeyKind::caps_lock),
+        character_key('A', L'a', L'A'), character_key('S', L's', L'S'),
+        character_key('D', L'd', L'D'), character_key('F', L'f', L'F'),
+        character_key('G', L'g', L'G'), character_key('H', L'h', L'H'),
+        character_key('J', L'j', L'J'), character_key('K', L'k', L'K'),
+        character_key('L', L'l', L'L'),
+        character_key(VK_OEM_1, L';', L':'),
+        character_key(VK_OEM_7, static_cast<wchar_t>(39), static_cast<wchar_t>(34)),
+        special_key(VK_RETURN, L"↵", 175, OskKeyKind::enter)
+    },
+    {
+        special_key(VK_LSHIFT, L"Shift", 225, OskKeyKind::shift),
+        character_key('Z', L'z', L'Z'), character_key('X', L'x', L'X'),
+        character_key('C', L'c', L'C'), character_key('V', L'v', L'V'),
+        character_key('B', L'b', L'B'), character_key('N', L'n', L'N'),
+        character_key('M', L'm', L'M'),
+        character_key(VK_OEM_COMMA, L',', L'<'),
+        character_key(VK_OEM_PERIOD, L'.', L'>'),
+        character_key(VK_OEM_2, L'/', L'?'),
+        special_key(VK_RSHIFT, L"Shift", 225, OskKeyKind::shift)
+    },
+    {
+        special_key(VK_LCONTROL, L"Ctrl", 150, OskKeyKind::control),
+        special_key(VK_SPACE, L"Space", 1150, OskKeyKind::space),
+        special_key(VK_RCONTROL, L"Ctrl", 150, OskKeyKind::control)
+    }
 }};
 
 std::wstring bangla_or_latin(const std::wstring& bangla, wchar_t latin) {
