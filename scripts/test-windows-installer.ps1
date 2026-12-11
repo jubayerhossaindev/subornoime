@@ -308,7 +308,8 @@ Assert-NoSubornoTsfProfile
 
 $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $startupKey -Force | Out-Null
-Set-ItemProperty -Path $startupKey -Name 'Suborno' -Value "`"$application`" --startup"
+$standaloneApplication = Join-Path $installDirectory 'SubornoStandalone.exe'
+Set-ItemProperty -Path $startupKey -Name 'Suborno' -Value "`"$standaloneApplication`""
 $uninstaller = Get-SubornoUninstallerPath -Path $installDirectory
 $uninstallLog = Join-Path $PWD 'verify-evidence\uninstall-x64-first.log'
 $uninstall = Start-Process -FilePath $uninstaller `
