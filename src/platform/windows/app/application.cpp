@@ -157,7 +157,7 @@ constexpr std::array<LayoutOption, 7> layouts{{
 
 HRESULT executable_path(std::wstring& path);
 
-HRESULT profile_enabled(bool& enabled) {
+HRESULT standalone_host_enabled(bool& enabled) {
     enabled = false;
     const HWND host = ::FindWindowW(
         suborno::platform::windows::standalone::standalone_tray_window_class,
@@ -229,7 +229,7 @@ HRESULT launch_standalone_host(HWND& host) {
     return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
 }
 
-HRESULT set_profile_enabled(bool enabled) {
+HRESULT set_standalone_host_enabled(bool enabled) {
     HWND host = ::FindWindowW(
         suborno::platform::windows::standalone::standalone_tray_window_class,
         suborno::platform::windows::standalone::standalone_tray_window_title);
@@ -244,7 +244,7 @@ HRESULT set_profile_enabled(bool enabled) {
     }
 
     bool current_enabled = false;
-    HRESULT result = profile_enabled(current_enabled);
+    HRESULT result = standalone_host_enabled(current_enabled);
     if (FAILED(result) || current_enabled == enabled) {
         return result;
     }
@@ -263,17 +263,11 @@ HRESULT set_profile_enabled(bool enabled) {
     }
 
     bool updated_enabled = false;
-    result = profile_enabled(updated_enabled);
+    result = standalone_host_enabled(updated_enabled);
     if (FAILED(result)) {
         return result;
     }
     return updated_enabled == enabled ? S_OK : HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
-}
-
-HRESULT refresh_active_profile() {
-    // Suborno's keyboard host follows the active layout in the shared settings
-    // file. Windows' language/profile state is deliberately left untouched.
-    return S_OK;
 }
 
 HRESULT executable_path(std::wstring& path) {
@@ -3416,19 +3410,11 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         startup_enabled_ = startup_now;
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(
-                window_,
-                ui::text("error.profile_refresh_after_save",
-                         L"Settings saved, but Windows could not refresh the active profile."),
-                refresh_result);
-        }
         // Apply everything the shell renders live: theme, language, hotkeys,
 
-        // fonts, topbar behavior and its label, and the Windows-facing status
+        // fonts, topbar behavior and its label, and the standalone typing
 
-        // line.
+        // status line.
 
         apply_theme(engine_->settings().ui.theme_id);
         apply_ui_language(engine_->settings().ui.language);
@@ -4063,7 +4049,7 @@ class Application final : public ui_access::ElementSource {
         // Reflect the independent Suborno keyboard host, not Windows language state.
 
         bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
+        const HRESULT result = standalone_host_enabled(enabled);
         const auto layout = std::find_if(layouts.begin(), layouts.end(), [this](const auto& item) {
             return engine_->settings().active_layout_id == item.id;
         });
@@ -4163,11 +4149,11 @@ class Application final : public ui_access::ElementSource {
         }
     }
 
-    void toggle_profile() {
+    void toggle_standalone_typing() {
         bool enabled = false;
-        HRESULT result = profile_enabled(enabled);
+        HRESULT result = standalone_host_enabled(enabled);
         if (SUCCEEDED(result)) {
-            result = set_profile_enabled(!enabled);
+            result = set_standalone_host_enabled(!enabled);
         }
         if (FAILED(result)) {
             show_error(window_,
@@ -4178,9 +4164,9 @@ class Application final : public ui_access::ElementSource {
         }
         refresh_status();
         bool enabled_now = false;
-        if (SUCCEEDED(profile_enabled(enabled_now))) {
+        if (SUCCEEDED(standalone_host_enabled(enabled_now))) {
             show_toast(
-                enabled_now ? "toast.profile_enabled" : "toast.profile_disabled",
+                enabled_now ? "toast.standalone_host_enabled" : "toast.profile_disabled",
                 enabled_now ? L"Suborno Bangla typing is enabled" : L"Suborno Bangla typing is disabled",
                 enabled_now ? ToastKind::success : ToastKind::warning);
         }
@@ -4278,7 +4264,7 @@ class Application final : public ui_access::ElementSource {
             return;
         }
         bool enabled = false;
-        const HRESULT result = profile_enabled(enabled);
+        const HRESULT result = standalone_host_enabled(enabled);
         const wchar_t* toggle_label =
             SUCCEEDED(result) && enabled
                 ? ui::text("topbar.menu.disable", L"Disable Bangla typing")
@@ -4401,7 +4387,7 @@ class Application final : public ui_access::ElementSource {
             open_about();
             break;
         case menu_toggle_input:
-            toggle_profile();
+            toggle_standalone_typing();
             break;
         case menu_apps:
             open_uninstall_options();
