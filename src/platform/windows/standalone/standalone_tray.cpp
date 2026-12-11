@@ -199,6 +199,11 @@ LRESULT StandaloneTray::proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         return 0;
     case WM_COMMAND:
         return 0;
+    case WM_CLOSE:
+        if (callbacks_.on_exit) {
+            callbacks_.on_exit();
+        }
+        return 0;
     case WM_DESTROY:
         if (icon_added_) {
             ::Shell_NotifyIconW(NIM_DELETE, &notify_);
