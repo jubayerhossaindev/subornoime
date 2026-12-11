@@ -1830,8 +1830,6 @@ if (Select-SettingsPage $settings 'sidebar.topbar') {
 }
 
 # 5) Save -> persistence file + reopened UIA verification; Mouse-click Save -> SendInput; Rapid Save; Cancel -> unchanged
-$toastVisible = $false
-$toastShot = ''
 $settingsPath = Get-SettingsIniPath
 $null = Select-SettingsPage $settings 'sidebar.general'
 $save = Try-FindById $settings 'action.save'
@@ -1858,12 +1856,6 @@ if ($okSaveEl -and (Test-Path $settingsPath)) {
         $saveInvRes = Try-InvokePattern -Pattern $savePatRes.Pattern -AutomationId 'action.save' -RuntimeId (Get-RuntimeIdString $save)
         Add-Result 'SET-SAVE-invoke' 'InvokePattern supported and Save invoked' ($(if ($saveInvRes.Success) { "available=$($savePatRes.Availability); Invoke=S_OK" } else { $saveInvRes.Error })) $saveInvRes.Success
         if ($saveInvRes.Success) {
-            # Toast window appears immediately on save success; poll quickly before auto-dismiss.
-            $toastWin = Wait-WindowByClass -ClassName 'SubornoToastWindow' -ProcessId $process.Id -TimeoutMs 2500 -PollMs 40 -FallbackRoot $root
-            if ($null -ne $toastWin -and $null -ne (Try-FindById $toastWin 'toast.message')) {
-                $toastVisible = $true
-                $toastShot = Save-WindowScreenshot 'TOAST-element' $toastWin
-            }
             [void](Wait-WindowHidden -Hwnd $settingsHost -TimeoutMs 2000)
             $actualIni = Wait-SettingsIniKey -Path $settingsPath -Key 'remember_last_input_layout' -ExpectedValue $expectedAfterSaveIni -TimeoutMs 1500
             $hashAfterSave = (Get-FileHash $settingsPath).Hash
@@ -2070,15 +2062,10 @@ if ($null -ne $settingsForCancel) {
     Add-Result 'SET-CANCEL-nopersist' 'Settings window reopened for Cancel check' 'NOT OPEN' $false
 }
 
-# 6) Toast element appears after Save
-if (-not $toastVisible) {
-    $toastWin = Wait-WindowByClass -ClassName 'SubornoToastWindow' -ProcessId $process.Id -TimeoutMs 800 -PollMs 40 -FallbackRoot $root
-    if ($null -ne $toastWin -and $null -ne (Try-FindById $toastWin 'toast.message')) {
-        $toastVisible = $true
-        $toastShot = Save-WindowScreenshot 'TOAST-element' $toastWin
-    }
-}
-Add-Result 'TOAST-element' 'toast.message element visible after Save' ($(if ($toastVisible) { 'visible' } else { "not visible ($script:lastUiaError)" })) $toastVisible $toastShot
+# 6) Transient toast notification feature is removed.
+$unexpectedToast = Wait-WindowByClass -ClassName 'SubornoToastWindow' -ProcessId $process.Id -TimeoutMs 500 -PollMs 40 -FallbackRoot $root
+$toastAbsent = ($null -eq $unexpectedToast)
+Add-Result 'TOAST-ABSENT' 'No transient toast window is created after Save' ($(if ($toastAbsent) { 'not present (expected)' } else { 'unexpected toast window found' })) $toastAbsent
 
 # 7) About dialog (process-scoped visible HWND + Root fallback)
 $about = Wait-WindowByClass -ClassName 'SubornoAboutWindow' -ProcessId $process.Id -TimeoutMs 300 -FallbackRoot $root
