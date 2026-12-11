@@ -2317,8 +2317,9 @@ if ($null -ne $topbar) {
         'On-Screen Keyboard…',
         'Keyboard Layout Editor…',
         'SyncType…',
+        'Change Font…',
         'Quick Theme…',
-        'Suggestion Bar',
+        'Show Suggestion Bar',
         'Next Word Prediction',
         'Clear Learnt Words…',
         'Documentation',
@@ -2327,7 +2328,49 @@ if ($null -ne $topbar) {
     )
     $missingTools = @($requiredTools | Where-Object { $_ -notin $toolsMenuNames })
     $toolsMenuPassed = ($null -ne $toolsMenu) -and ($missingTools.Count -eq 0)
-    Add-Result 'TOP-tools-menu' 'Wrench popup exposes Settings, OSK, Layout Editor, SyncType, Themes, Suggestions, Learning, Documentation, License and About' "mouse=$wrenchMouseStatus found=$($toolsMenuNames -join ' | ') missing=$($missingTools -join ', ')" $toolsMenuPassed
+    Add-Result 'TOP-tools-menu' 'Wrench popup exposes Settings, OSK, Layout Editor, SyncType, Font, Themes, Suggestions, Learning, Documentation, License and About' "mouse=$wrenchMouseStatus found=$($toolsMenuNames -join ' | ') missing=$($missingTools -join ', ')" $toolsMenuPassed
+
+    $quickThemePassed = $false
+    $quickThemeDetail = 'Quick Theme item unavailable'
+    $quickThemeIndex = [Array]::IndexOf([string[]]$toolsMenuNames, 'Quick Theme…')
+    if ($null -ne $toolsMenu -and $quickThemeIndex -ge 0) {
+        $quickThemeMouseStatus = Invoke-MouseClickCenter -Id 'TOP-quick-theme-menu' -ContainerWindow $toolsMenu -AutomationId "menu.item.$quickThemeIndex" -ProcessId $process.Id
+        $themePopup = $null
+        if ($quickThemeMouseStatus -eq 'OK') {
+            $themePopup = Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+        }
+        if ($null -ne $themePopup) {
+            $themeItemCondition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem
+            )
+            $themeNames = @()
+            try {
+                $themeElements = $themePopup.FindAll([System.Windows.Automation.TreeScope]::Descendants, $themeItemCondition)
+                foreach ($themeElement in $themeElements) {
+                    $themeNames += [string]$themeElement.Current.Name
+                }
+            } catch {
+                $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'QuickThemeItems' -Exception $_.Exception
+            }
+            $requiredThemes = @(
+                'Suborno Default', 'Suborno Air', 'Suborno Blue', 'Suborno Classic',
+                'Suborno Cream', 'Suborno Glass', 'Suborno Light', 'Suborno Mist',
+                'Suborno Pearl', 'Suborno Silk', 'System (Windows)'
+            )
+            $missingThemes = @($requiredThemes | Where-Object { $_ -notin $themeNames })
+            $quickThemePassed = ($missingThemes.Count -eq 0)
+            $quickThemeDetail = "mouse=$quickThemeMouseStatus count=$($themeNames.Count) missing=$($missingThemes -join ', ')"
+            $themePopupSnapshot = Try-GetElementSnapshot $themePopup
+            if ($themePopupSnapshot.Success -and $themePopupSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
+                [void][Suborno.Audit.Native]::SendMessage($themePopupSnapshot.NativeWindowHandle, 0x0100, [IntPtr]27, [IntPtr]0)
+                [void](Wait-WindowClosed -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 1500)
+            }
+        } else {
+            $quickThemeDetail = "Quick Theme submenu did not open (mouse=$quickThemeMouseStatus)"
+        }
+    }
+    Add-Result 'TOP-quick-theme-options' 'Quick Theme submenu exposes all ten BanglaIME palettes plus System (Windows)' $quickThemeDetail $quickThemePassed
 
     if ($null -ne $toolsMenu) {
         $menuSnapshot = Try-GetElementSnapshot $toolsMenu
