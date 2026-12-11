@@ -144,7 +144,12 @@ class AppHost final : public suborno::app::IAppController {
       }
     } else {
       settings_.topbarVisible = true;
-      SettingsStore::Save(settings_);
+      if (!SettingsStore::Save(settings_)) {
+        MessageBoxW(hwndHost_,
+                    L"Suborno could not save its initial settings.",
+                    L"Suborno Settings",
+                    MB_OK | MB_ICONERROR);
+      }
       if (topbar_) topbar_->Show(true);
     }
   }
@@ -155,9 +160,24 @@ class AppHost final : public suborno::app::IAppController {
                      bool autoStartEnabled) override {
     settings_ = newState;
     suborno::engine::ClampSettings(settings_);
-    SettingsStore::Save(settings_);
+    if (!SettingsStore::Save(settings_)) {
+      settings_ = SettingsStore::Load();
+      MessageBoxW(hwndHost_,
+                  L"Suborno could not save settings. The previous settings have been restored.",
+                  L"Suborno Settings",
+                  MB_OK | MB_ICONERROR);
+      BroadcastRefreshToWindows();
+      return;
+    }
     if (updateAutoStart) {
-      SetAutoStartEnabled(autoStartEnabled);
+      const bool registrySaved = SetAutoStartEnabled(autoStartEnabled);
+      const bool settingsSaved = SettingsStore::SetStartWithWindows(autoStartEnabled);
+      if (!registrySaved || !settingsSaved) {
+        MessageBoxW(hwndHost_,
+                    L"Suborno could not update the Windows startup setting.",
+                    L"Suborno Settings",
+                    MB_OK | MB_ICONERROR);
+      }
     }
     SettingsStore::NotifySettingsChanged();
     BroadcastRefreshToWindows();
@@ -255,22 +275,34 @@ class AppHost final : public suborno::app::IAppController {
   }
 
  private:
-  void SetAutoStartEnabled(bool enable) {
+  bool SetAutoStartEnabled(bool enable) {
     RegKey key;
-    if (key.Create(HKEY_CURRENT_USER, kRunRegPath, KEY_READ | KEY_WRITE) != ERROR_SUCCESS) return;
+    if (key.Create(HKEY_CURRENT_USER, kRunRegPath, KEY_READ | KEY_WRITE) != ERROR_SUCCESS) {
+      return false;
+    }
     if (enable) {
       wchar_t exePath[MAX_PATH] = {};
-      if (GetModuleFileNameW(nullptr, exePath, ARRAYSIZE(exePath)) > 0) {
-        const std::wstring cmd = std::wstring(L"\"") + exePath + L"\" --tray";
-        key.SetString(kRunValueName, cmd);
+      const DWORD length = GetModuleFileNameW(nullptr, exePath, ARRAYSIZE(exePath));
+      if (length == 0 || length >= ARRAYSIZE(exePath)) {
+        return false;
       }
-    } else {
-      RegDeleteValueW(key.Get(), kRunValueName);
+      const std::wstring command = std::wstring(L"\"") + exePath + L"\" --tray";
+      return key.SetString(kRunValueName, command) == ERROR_SUCCESS;
     }
+    const LONG deleteResult = RegDeleteValueW(key.Get(), kRunValueName);
+    return deleteResult == ERROR_SUCCESS || deleteResult == ERROR_FILE_NOT_FOUND;
   }
 
   void PersistAndSync() {
-    SettingsStore::Save(settings_);
+    if (!SettingsStore::Save(settings_)) {
+      settings_ = SettingsStore::Load();
+      MessageBoxW(hwndHost_,
+                  L"Suborno could not save settings. The previous settings have been restored.",
+                  L"Suborno Settings",
+                  MB_OK | MB_ICONERROR);
+      BroadcastRefreshToWindows();
+      return;
+    }
     SettingsStore::NotifySettingsChanged();
     BroadcastRefreshToWindows();
   }

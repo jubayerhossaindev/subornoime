@@ -13,6 +13,7 @@ class SettingsStore {
  public:
   static suborno::engine::SettingsState Load();
   static bool Save(const suborno::engine::SettingsState& state);
+  static bool SetStartWithWindows(bool enabled);
   static void NotifySettingsChanged();
 
   // Learnt words & candidate choice persistence under %APPDATA%\Suborno

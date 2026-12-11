@@ -6,7 +6,11 @@
 #include "Globals.h"
 #include "RegKey.h"
 
+#include "suborno/platform/windows/app_paths.hpp"
+#include "suborno/settings/settings.hpp"
+
 #include <shlobj.h>
+#include <string_view>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -62,14 +66,177 @@ std::wstring GetUserSubornoDir() {
   return L"";
 }
 
+std::filesystem::path GetCoreSettingsPath() {
+  std::filesystem::path path;
+  if (FAILED(suborno::platform::windows::get_user_settings_path(path))) return {};
+  return path;
+}
+
+std::string CoreLayoutId(LayoutId layout) {
+  switch (layout) {
+    case LayoutId::BornoPhonetic: return "suborno-phonetic";
+    case LayoutId::AvroPhonetic: return "avro-phonetic";
+    case LayoutId::Khipro: return "khipro";
+    case LayoutId::National: return "national";
+    case LayoutId::Probhat: return "probhat";
+  }
+  return "suborno-phonetic";
+}
+
+LayoutId LegacyLayoutId(std::string_view layout) {
+  if (layout == "avro-phonetic") return LayoutId::AvroPhonetic;
+  if (layout == "khipro") return LayoutId::Khipro;
+  if (layout == "national") return LayoutId::National;
+  if (layout == "probhat") return LayoutId::Probhat;
+  return LayoutId::BornoPhonetic;
+}
+
+bool LegacyLayoutMatches(std::string_view coreLayout, LayoutId legacyLayout) {
+  return LegacyLayoutId(coreLayout) == legacyLayout;
+}
+
+std::string CoreThemeId(ThemeId theme) {
+  switch (theme) {
+    case ThemeId::Air: return "suborno-air";
+    case ThemeId::Blue: return "suborno-blue";
+    case ThemeId::Classic: return "suborno-classic";
+    case ThemeId::Cream: return "suborno-cream";
+    case ThemeId::Glass: return "suborno-glass";
+    case ThemeId::Light: return "suborno-light";
+    case ThemeId::Mist: return "suborno-mist";
+    case ThemeId::Pearl: return "suborno-pearl";
+    case ThemeId::Silk: return "suborno-silk";
+    case ThemeId::Default:
+    default: return "suborno-dark";
+  }
+}
+
+ThemeId LegacyThemeId(std::string_view theme) {
+  if (theme == "suborno-air") return ThemeId::Air;
+  if (theme == "suborno-blue") return ThemeId::Blue;
+  if (theme == "suborno-classic") return ThemeId::Classic;
+  if (theme == "suborno-cream") return ThemeId::Cream;
+  if (theme == "suborno-glass") return ThemeId::Glass;
+  if (theme == "suborno-light") return ThemeId::Light;
+  if (theme == "suborno-mist") return ThemeId::Mist;
+  if (theme == "suborno-pearl") return ThemeId::Pearl;
+  if (theme == "suborno-silk") return ThemeId::Silk;
+  return ThemeId::Default;
+}
+
+std::string CoreShortcut(LayoutShortcut shortcut) {
+  switch (shortcut) {
+    case LayoutShortcut::F1: return "F1";
+    case LayoutShortcut::F2: return "F2";
+    case LayoutShortcut::F3: return "F3";
+    case LayoutShortcut::F4: return "F4";
+    case LayoutShortcut::F10: return "F10";
+    case LayoutShortcut::F12: return "F12";
+    case LayoutShortcut::CtrlSpace: return "Ctrl+Space";
+    case LayoutShortcut::AltShift: return "Alt+Shift";
+    case LayoutShortcut::WinSpace: return "Win+Space";
+    case LayoutShortcut::CtrlAltB:
+    default: return {};
+  }
+}
+
+LayoutShortcut LegacyShortcut(std::string_view shortcut) {
+  if (shortcut == "F1") return LayoutShortcut::F1;
+  if (shortcut == "F2") return LayoutShortcut::F2;
+  if (shortcut == "F3") return LayoutShortcut::F3;
+  if (shortcut == "F4") return LayoutShortcut::F4;
+  if (shortcut == "F12") return LayoutShortcut::F12;
+  if (shortcut == "Ctrl+Space") return LayoutShortcut::CtrlSpace;
+  if (shortcut == "Alt+Shift") return LayoutShortcut::AltShift;
+  if (shortcut == "Win+Space") return LayoutShortcut::WinSpace;
+  return LayoutShortcut::F10;
+}
+
+void ApplyCoreSettings(const suborno::settings::EngineSettings& core, SettingsState& legacy) {
+  legacy.imeEnabled = core.active_layout_id != "english";
+  legacy.coreLayoutId = legacy.imeEnabled ? core.active_layout_id
+                                           : core.general.last_bangla_layout_id;
+  legacy.currentLayout = LegacyLayoutId(legacy.coreLayoutId);
+  legacy.phoneticAutoCorrect = core.phonetic_correction;
+  legacy.typingStyle = core.typing_style == "traditional" ? TypingStyle::Traditional
+                                                           : TypingStyle::Normal;
+  legacy.rememberLastLayout = core.general.remember_last_input_layout;
+  legacy.switchingMode = core.general.switching_mode
+                             == suborno::settings::SwitchingMode::global
+                         ? SwitchingMode::Global
+                         : SwitchingMode::PerApp;
+  legacy.theme = LegacyThemeId(core.ui.theme_id);
+  legacy.showCandidateWindow = core.ui.show_candidate_window;
+  legacy.nextWordPrediction = core.ui.next_word_prediction_enabled;
+  legacy.orientation = core.ui.candidate_orientation
+                           == suborno::settings::CandidateOrientation::horizontal
+                       ? CandidateOrientation::Horizontal
+                       : CandidateOrientation::Vertical;
+  legacy.fixedHeight = core.ui.candidate_fixed_height;
+  legacy.useOsDefaultBanglaFont = core.ui.use_os_default_bangla_font;
+  legacy.enableSlidingEffect = core.ui.enable_sliding_effect;
+  legacy.followMousePointer = core.ui.follow_mouse_pointer_if_caret_tracking_fails;
+  legacy.rememberTopbarPosition = core.topbar.remember_position;
+  legacy.topbarVisible = core.general.last_ui_mode == "topbar";
+  legacy.topbarX = core.topbar.position_x;
+  legacy.topbarY = core.topbar.position_y;
+  legacy.enableIdleDimming = core.topbar.idle_dimming_enabled;
+  legacy.idleOpacityPercent = static_cast<int32_t>(core.topbar.idle_opacity_percent);
+  legacy.idleTimeSeconds = static_cast<int32_t>(core.topbar.idle_time_seconds);
+  legacy.layoutShortcut = LegacyShortcut(core.input.layout_switch_shortcut);
+  legacy.disableEncodingShortcut = core.input.disable_encoding_shortcut;
+  legacy.mapNumpadToBanglaNumbers = core.input.map_numpad_to_bangla_numbers;
+  legacy.ignoreCapsLock = core.input.ignore_caps_lock_state_in_bangla;
+  legacy.selectCandidateWithNumbers = core.input.select_candidate_using_number_keys;
+}
+
+void ApplyLegacySettings(const SettingsState& legacy,
+                         suborno::settings::EngineSettings& core) {
+  const std::string selectedLayout =
+      !legacy.coreLayoutId.empty() && LegacyLayoutMatches(legacy.coreLayoutId, legacy.currentLayout)
+          ? legacy.coreLayoutId
+          : CoreLayoutId(legacy.currentLayout);
+  core.active_layout_id = legacy.imeEnabled ? selectedLayout : "english";
+  core.general.last_bangla_layout_id = selectedLayout;
+  core.general.remember_last_input_layout = legacy.rememberLastLayout;
+  core.general.switching_mode = legacy.switchingMode == SwitchingMode::Global
+                                    ? suborno::settings::SwitchingMode::global
+                                    : suborno::settings::SwitchingMode::per_application_window;
+  core.general.last_ui_mode = legacy.topbarVisible ? "topbar" : "tray";
+  core.phonetic_correction = legacy.phoneticAutoCorrect;
+  core.typing_style = legacy.typingStyle == TypingStyle::Traditional ? "traditional" : "normal";
+  core.ui.theme_id = CoreThemeId(legacy.theme);
+  core.ui.show_candidate_window = legacy.showCandidateWindow;
+  core.ui.next_word_prediction_enabled = legacy.nextWordPrediction;
+  core.ui.candidate_orientation = legacy.orientation == CandidateOrientation::Horizontal
+                                      ? suborno::settings::CandidateOrientation::horizontal
+                                      : suborno::settings::CandidateOrientation::vertical;
+  core.ui.candidate_fixed_height = legacy.fixedHeight;
+  core.ui.use_os_default_bangla_font = legacy.useOsDefaultBanglaFont;
+  core.ui.enable_sliding_effect = legacy.enableSlidingEffect;
+  core.ui.follow_mouse_pointer_if_caret_tracking_fails = legacy.followMousePointer;
+  core.topbar.remember_position = legacy.rememberTopbarPosition;
+  core.topbar.position_x = legacy.topbarX;
+  core.topbar.position_y = legacy.topbarY;
+  core.topbar.idle_dimming_enabled = legacy.enableIdleDimming;
+  core.topbar.idle_opacity_percent = static_cast<uint32_t>(legacy.idleOpacityPercent);
+  core.topbar.idle_time_seconds = static_cast<uint32_t>(legacy.idleTimeSeconds);
+  const std::string shortcut = CoreShortcut(legacy.layoutShortcut);
+  if (!shortcut.empty()) core.input.layout_switch_shortcut = shortcut;
+  core.input.disable_encoding_shortcut = legacy.disableEncodingShortcut;
+  core.input.map_numpad_to_bangla_numbers = legacy.mapNumpadToBanglaNumbers;
+  core.input.ignore_caps_lock_state_in_bangla = legacy.ignoreCapsLock;
+  core.input.select_candidate_using_number_keys = legacy.selectCandidateWithNumbers;
+}
+
 }  // namespace
 
 SettingsState SettingsStore::Load() {
   SettingsState st;
   RegKey key;
-  if (key.Open(HKEY_CURRENT_USER, SUBORNO_REG_KEY, KEY_READ) != ERROR_SUCCESS) {
-    return st;
-  }
+  const bool hasLegacySettings =
+      key.Open(HKEY_CURRENT_USER, SUBORNO_REG_KEY, KEY_READ) == ERROR_SUCCESS;
+  if (hasLegacySettings) {
 
   auto readBool = [&](const wchar_t* name, bool& target) {
     DWORD dw = 0;
@@ -148,6 +315,20 @@ SettingsState SettingsStore::Load() {
   readBool(L"IgnoreCapsLock", st.ignoreCapsLock);
   readBool(L"SelectCandidateWithNumbers", st.selectCandidateWithNumbers);
 
+  }
+
+  // The production TSF engine consumes settings.ini rather than legacy
+  // registry values. Prefer the validated file whenever one already exists.
+  const std::filesystem::path corePath = GetCoreSettingsPath();
+  if (!corePath.empty()) {
+    const suborno::settings::SettingsLoadResult coreResult =
+        suborno::settings::SettingsStore(corePath).load();
+    if (coreResult.status == suborno::settings::SettingsStatus::ok
+        && coreResult.file_existed) {
+      ApplyCoreSettings(coreResult.settings, st);
+    }
+  }
+
   ClampSettings(st);
   return st;
 }
@@ -206,7 +387,32 @@ bool SettingsStore::Save(const SettingsState& stateIn) {
   writeBool(L"IgnoreCapsLock", state.ignoreCapsLock);
   writeBool(L"SelectCandidateWithNumbers", state.selectCandidateWithNumbers);
 
-  return ok;
+  // Persist the same user choices through the file store consumed by TSF.
+  // Fields without a legacy UI control are retained from the existing file.
+  const std::filesystem::path corePath = GetCoreSettingsPath();
+  bool coreOk = false;
+  if (!corePath.empty()) {
+    suborno::settings::SettingsStore coreStore(corePath);
+    const suborno::settings::SettingsLoadResult loaded = coreStore.load();
+    if (loaded.status == suborno::settings::SettingsStatus::ok) {
+      suborno::settings::EngineSettings core = loaded.settings;
+      ApplyLegacySettings(state, core);
+      coreOk = coreStore.save(core) == suborno::settings::SettingsStatus::ok;
+    }
+  }
+
+  return ok && coreOk;
+}
+
+bool SettingsStore::SetStartWithWindows(bool enabled) {
+  const std::filesystem::path corePath = GetCoreSettingsPath();
+  if (corePath.empty()) return false;
+  suborno::settings::SettingsStore coreStore(corePath);
+  const suborno::settings::SettingsLoadResult loaded = coreStore.load();
+  if (loaded.status != suborno::settings::SettingsStatus::ok) return false;
+  suborno::settings::EngineSettings core = loaded.settings;
+  core.general.start_with_windows = enabled;
+  return coreStore.save(core) == suborno::settings::SettingsStatus::ok;
 }
 
 void SettingsStore::NotifySettingsChanged() {

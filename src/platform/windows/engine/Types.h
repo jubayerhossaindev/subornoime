@@ -69,6 +69,8 @@ enum class LayoutShortcut : uint32_t {
 struct SettingsState {
   // Core layout & IME state
   LayoutId currentLayout = LayoutId::BornoPhonetic;
+  // Exact modern engine layout ID retained when the legacy UI has no direct label.
+  std::string coreLayoutId;
   TypingStyle typingStyle = TypingStyle::Normal;
   bool phoneticAutoCorrect = true;
   bool imeEnabled = true;
