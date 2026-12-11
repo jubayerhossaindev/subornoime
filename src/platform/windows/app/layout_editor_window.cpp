@@ -39,7 +39,7 @@ std::string wide_to_utf8(const std::wstring& value) {
     if (required <= 0) {
         return {};
     }
-    std::string result(static_cast<std::size_t>(required), '\\0');
+    std::string result(static_cast<std::size_t>(required), '\0');
     const int converted = ::WideCharToMultiByte(CP_UTF8,
                                                  WC_ERR_INVALID_CHARS,
                                                  value.data(),

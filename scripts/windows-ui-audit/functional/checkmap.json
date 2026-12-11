@@ -327,6 +327,24 @@
     ],
     "TOAST-ABSENT": [
       "TST-ABSENT-01"
+    ],
+    "LAYOUT-editor-open": [
+      "LAY-OPEN-01"
+    ],
+    "LAYOUT-editor-controls": [
+      "LAY-CONTROL-01"
+    ],
+    "LAYOUT-editor-preview": [
+      "LAY-PREVIEW-01"
+    ],
+    "SYNCTYPE-open": [
+      "SYNC-OPEN-01"
+    ],
+    "SYNCTYPE-controls": [
+      "SYNC-CONTROLS-01"
+    ],
+    "SYNCTYPE-copy-ip": [
+      "SYNC-COPY-01"
     ]
   }
 }

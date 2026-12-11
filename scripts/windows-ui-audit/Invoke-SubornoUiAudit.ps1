@@ -2134,7 +2134,160 @@ if ($null -ne $osk) {
     Add-Result 'OSK-open' 'OSK window opened via WM_COMMAND menu_osk' "NOT OPEN ($script:lastUiaError)" $false
 }
 
-# 9) Topbar zones (process-scoped visible HWND + Root fallback)
+# 9) Keyboard Layout Editor (real window, native controls and live preview)
+$layoutEditor = Wait-WindowByClass -ClassName 'SubornoLayoutEditorWindow' -ProcessId $process.Id -TimeoutMs 300 -FallbackRoot $root
+if ($null -eq $layoutEditor) {
+    [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmCommand, [IntPtr]2012, [IntPtr]::Zero)
+    $layoutEditor = Wait-WindowByClass -ClassName 'SubornoLayoutEditorWindow' -ProcessId $process.Id -TimeoutMs 5000 -PollMs 50 -FallbackRoot $root
+}
+if ($null -ne $layoutEditor) {
+    $shotLayout = Save-WindowScreenshot 'LAYOUT-editor-open' $layoutEditor
+    Add-Result 'LAYOUT-editor-open' 'Keyboard Layout Editor opens from the tools menu' 'SubornoLayoutEditorWindow visible' $true $shotLayout
+    $comboCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::ComboBox
+    )
+    $editCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Edit
+    )
+    $buttonCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Button
+    )
+    $textCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Text
+    )
+    $comboCount = 0
+    $editElements = @()
+    $buttonCount = 0
+    $previewElements = @()
+    try {
+        $comboCount = $layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $comboCondition).Count
+        $editElements = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition))
+        $buttonCount = $layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition).Count
+        $previewElements = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition))
+    } catch {
+        $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'LayoutEditorControls' -Exception $_.Exception
+    }
+    $editorControlsPassed = ($comboCount -eq 1) -and ($editElements.Count -ge 3) -and ($buttonCount -ge 3) -and ($previewElements.Count -ge 1)
+    Add-Result 'LAYOUT-editor-controls' 'One layout ComboBox, three Edit fields, three action Buttons and accessible preview Text' "combos=$comboCount edits=$($editElements.Count) buttons=$buttonCount text=$($previewElements.Count)" $editorControlsPassed $shotLayout
+
+    $previewPassed = $false
+    $previewDetail = 'preview input or accessible text was unavailable'
+    if ($editElements.Count -ge 3 -and $previewElements.Count -ge 1) {
+        try {
+            $inputValuePattern = $editElements[0].GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $initialPreview = [string]$previewElements[0].Current.Name
+            $inputValuePattern.SetValue('suborno live preview')
+            Start-Sleep -Milliseconds 250
+            $previewElementsAfter = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition))
+            $updatedPreview = if ($previewElementsAfter.Count -gt 0) { [string]$previewElementsAfter[0].Current.Name } else { '' }
+            $previewPassed = -not [string]::IsNullOrWhiteSpace($updatedPreview) -and ($updatedPreview -ne $initialPreview)
+            $previewDetail = "initial=[$initialPreview] updated=[$updatedPreview]"
+        } catch {
+            $previewDetail = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'LayoutEditorLivePreview' -Exception $_.Exception
+        }
+    }
+    Add-Result 'LAYOUT-editor-preview' 'Changing ASCII test input refreshes the accessible live-preview text' $previewDetail $previewPassed
+
+    $layoutSnapshot = Try-GetElementSnapshot $layoutEditor
+    if ($layoutSnapshot.Success -and $layoutSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
+        [void][Suborno.Audit.Native]::SendMessage($layoutSnapshot.NativeWindowHandle, $wmClose, [IntPtr]::Zero, [IntPtr]::Zero)
+        [void](Wait-WindowHidden -Hwnd $layoutSnapshot.NativeWindowHandle -TimeoutMs 1500)
+    }
+} else {
+    Add-Result 'LAYOUT-editor-open' 'Keyboard Layout Editor opens from the tools menu' "NOT OPEN ($script:lastUiaError)" $false
+    Add-Result 'LAYOUT-editor-controls' 'Layout Editor native controls are exposed to UI Automation' 'window unavailable' $false
+    Add-Result 'LAYOUT-editor-preview' 'Live preview updates when the test input changes' 'window unavailable' $false
+}
+
+# 10) SyncType (local IP, QR and accessible Copy IP action)
+$syncType = Wait-WindowByClass -ClassName 'SubornoSyncTypeWindow' -ProcessId $process.Id -TimeoutMs 300 -FallbackRoot $root
+if ($null -eq $syncType) {
+    [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmCommand, [IntPtr]2013, [IntPtr]::Zero)
+    $syncType = Wait-WindowByClass -ClassName 'SubornoSyncTypeWindow' -ProcessId $process.Id -TimeoutMs 5000 -PollMs 50 -FallbackRoot $root
+}
+if ($null -ne $syncType) {
+    $shotSync = Save-WindowScreenshot 'SYNCTYPE-open' $syncType
+    Add-Result 'SYNCTYPE-open' 'SyncType window opens from the tools menu' 'SubornoSyncTypeWindow visible' $true $shotSync
+    $syncButtonCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Button
+    )
+    $syncTextCondition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Text
+    )
+    $syncButtons = @()
+    $syncTexts = @()
+    try {
+        $syncButtons = @($syncType.FindAll([System.Windows.Automation.TreeScope]::Descendants, $syncButtonCondition))
+        $syncTexts = @($syncType.FindAll([System.Windows.Automation.TreeScope]::Descendants, $syncTextCondition))
+    } catch {
+        $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'SyncTypeControls' -Exception $_.Exception
+    }
+    $copyButton = $syncButtons | Where-Object { $_.Current.Name -eq 'Copy IP' } | Select-Object -First 1
+    $syncControlsPassed = ($null -ne $copyButton) -and ($syncTexts.Count -ge 1)
+    Add-Result 'SYNCTYPE-controls' 'Local IP Text and accessible Copy IP Button are exposed' "buttons=$($syncButtons.Count) copyButton=$($null -ne $copyButton) text=$($syncTexts.Count)" $syncControlsPassed $shotSync
+
+    $copyPassed = $false
+    $copyDetail = 'Copy IP button unavailable'
+    if ($null -ne $copyButton) {
+        try {
+            $copyPattern = $copyButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $copyPattern.Invoke()
+            Start-Sleep -Milliseconds 150
+            $clipboardValue = (Get-Clipboard -Raw -ErrorAction Stop).Trim()
+            $copyPassed = $clipboardValue -match '^\d{1,3}(\.\d{1,3}){3}
+$topbar = Wait-WindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -TimeoutMs 300 -FallbackRoot $root
+if ($null -eq $topbar) {
+    [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmSecondInstanceShowTopbar, [IntPtr]::Zero, [IntPtr]::Zero)
+    $topbar = Wait-WindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -TimeoutMs 5000 -PollMs 50 -FallbackRoot $root
+}
+if ($null -ne $topbar) {
+    $shotTopbar = Save-WindowScreenshot 'TOP-open' $topbar
+    foreach ($zone in 'zone.mode', 'zone.layout', 'zone.wrench', 'zone.close') {
+        $el = Try-FindById $topbar $zone
+        [void](Assert-Element "TOP-$zone" $el $topbar 'Button')
+    }
+} else {
+    Add-Result 'TOP-open' 'Topbar window opened via second_instance_show_topbar' "NOT OPEN ($script:lastUiaError)" $false
+}
+
+$envelope = [pscustomobject]@{
+    environment = $script:environment
+    screenshots = $script:screenshots
+    results     = $script:results
+}
+$envelope | ConvertTo-Json -Depth 4 | Set-Content -Path $ResultsJson -Encoding UTF8
+$failed = @($script:results | Where-Object { $_.status -eq 'FAIL' }).Count
+$blocked = @($script:results | Where-Object { $_.status -eq 'BLOCKED' }).Count
+$passed = @($script:results | Where-Object { $_.status -eq 'PASS' }).Count
+Write-Host ('== totals: {0} PASS, {1} FAIL, {2} BLOCKED; log: {3}; screenshots: {4} ==' -f $passed, $failed, $blocked, $ResultsJson, $script:screenshots.Count) -ForegroundColor Cyan
+Write-Host ('next: python3 scripts/layout_verify/merge_audit_results.py --results {0} --map scripts/windows-ui-audit/functional/checkmap.json --label "Windows run"' -f $ResultsJson)
+exit ($failed + $blocked)
+
+            $copyDetail = "clipboard=[$clipboardValue]"
+        } catch {
+            $copyDetail = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'SyncTypeCopyIp' -Exception $_.Exception
+        }
+    }
+    Add-Result 'SYNCTYPE-copy-ip' 'Invoking Copy IP places the displayed IPv4 address on the clipboard' $copyDetail $copyPassed
+
+    $syncSnapshot = Try-GetElementSnapshot $syncType
+    if ($syncSnapshot.Success -and $syncSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
+        [void][Suborno.Audit.Native]::SendMessage($syncSnapshot.NativeWindowHandle, $wmClose, [IntPtr]::Zero, [IntPtr]::Zero)
+        [void](Wait-WindowHidden -Hwnd $syncSnapshot.NativeWindowHandle -TimeoutMs 1500)
+    }
+} else {
+    Add-Result 'SYNCTYPE-open' 'SyncType window opens from the tools menu' "NOT OPEN ($script:lastUiaError)" $false
+    Add-Result 'SYNCTYPE-controls' 'SyncType exposes local address and Copy IP controls' 'window unavailable' $false
+    Add-Result 'SYNCTYPE-copy-ip' 'Copy IP writes an IPv4 address to the clipboard' 'window unavailable' $false
+}
+
+# 11) Topbar zones (process-scoped visible HWND + Root fallback)
 $topbar = Wait-WindowByClass -ClassName 'SubornoTopbarWindow' -ProcessId $process.Id -TimeoutMs 300 -FallbackRoot $root
 if ($null -eq $topbar) {
     [void][Suborno.Audit.Native]::SendMessage($settingsHost, $wmSecondInstanceShowTopbar, [IntPtr]::Zero, [IntPtr]::Zero)
