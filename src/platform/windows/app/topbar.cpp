@@ -657,16 +657,65 @@ void handle_click(Topbar::TopbarWindowState& window_state, int zone) {
         std::vector<MenuItem> items;
         items.push_back(MenuItem{ui::text("topbar.menu.settings", L"Settings…")});
         items.push_back(MenuItem{ui::text("topbar.menu.osk", L"On-Screen Keyboard…")});
+        items.push_back(MenuItem{ui::text("topbar.menu.layout_editor", L"Keyboard Layout Editor…")});
+        items.push_back(MenuItem{ui::text("topbar.menu.sync_type", L"SyncType…")});
         items.push_back(MenuItem{ui::text("topbar.menu.change_font", L"Change Font…")});
+        items.push_back(MenuItem{ui::text("topbar.menu.quick_theme", L"Quick Theme…")});
+        MenuItem suggestion{ui::text("topbar.menu.suggestion_bar", L"Show Suggestion Bar")};
+        suggestion.checked = window_state.host.candidate_window_visible
+                             && window_state.host.candidate_window_visible();
+        items.push_back(std::move(suggestion));
+        MenuItem prediction{ui::text("topbar.menu.next_word", L"Next Word Prediction")};
+        prediction.checked = window_state.host.next_word_prediction_enabled
+                             && window_state.host.next_word_prediction_enabled();
+        items.push_back(std::move(prediction));
+        items.push_back(MenuItem{ui::text("topbar.menu.clear_learnt", L"Clear Learnt Words…")});
+        items.push_back(MenuItem{ui::text("topbar.menu.documentation", L"Documentation")});
+        items.push_back(MenuItem{ui::text("topbar.menu.license", L"License & Credits…")});
         items.push_back(MenuItem{ui::text("topbar.menu.about", L"About Suborno…")});
         const int chosen = show_menu_popup(window_state.window, items, anchor, -1);
-        if (chosen == 0 && window_state.host.open_settings != nullptr) {
+        if (chosen == 0 && window_state.host.open_settings) {
             window_state.host.open_settings();
-        } else if (chosen == 1 && window_state.host.open_osk != nullptr) {
+        } else if (chosen == 1 && window_state.host.open_osk) {
             window_state.host.open_osk();
-        } else if (chosen == 2) {
+        } else if (chosen == 2 && window_state.host.open_layout_editor) {
+            window_state.host.open_layout_editor();
+        } else if (chosen == 3 && window_state.host.open_sync_type) {
+            window_state.host.open_sync_type();
+        } else if (chosen == 4) {
             show_font_menu(window_state, anchor);
-        } else if (chosen == 3 && window_state.host.open_about != nullptr) {
+        } else if (chosen == 5 && window_state.host.themes && window_state.host.select_theme) {
+            const auto themes = window_state.host.themes();
+            const std::string active = window_state.host.active_theme_id
+                                           ? window_state.host.active_theme_id()
+                                           : std::string();
+            std::vector<MenuItem> theme_items;
+            int selected = -1;
+            for (std::size_t index = 0; index < themes.size(); ++index) {
+                MenuItem item;
+                item.label = themes[index].second;
+                item.radio = true;
+                item.checked = themes[index].first == active;
+                if (item.checked) {
+                    selected = static_cast<int>(index);
+                }
+                theme_items.push_back(std::move(item));
+            }
+            const int theme = show_menu_popup(window_state.window, theme_items, anchor, selected);
+            if (theme >= 0 && theme < static_cast<int>(themes.size())) {
+                window_state.host.select_theme(themes[static_cast<std::size_t>(theme)].first);
+            }
+        } else if (chosen == 6 && window_state.host.toggle_candidate_window) {
+            window_state.host.toggle_candidate_window();
+        } else if (chosen == 7 && window_state.host.toggle_next_word_prediction) {
+            window_state.host.toggle_next_word_prediction();
+        } else if (chosen == 8 && window_state.host.clear_learnt_words) {
+            window_state.host.clear_learnt_words();
+        } else if (chosen == 9 && window_state.host.open_documentation) {
+            window_state.host.open_documentation();
+        } else if (chosen == 10 && window_state.host.open_license) {
+            window_state.host.open_license();
+        } else if (chosen == 11 && window_state.host.open_about) {
             window_state.host.open_about();
         }
     } else if (zone == 2) {

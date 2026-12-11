@@ -40,6 +40,18 @@ class Topbar final {
         std::function<void()> open_settings;
         std::function<void()> open_about;
         std::function<void()> open_osk;
+        std::function<void()> open_layout_editor;
+        std::function<void()> open_sync_type;
+        std::function<void()> open_documentation;
+        std::function<void()> open_license;
+        std::function<void()> clear_learnt_words;
+        std::function<std::vector<std::pair<std::string, std::wstring>>()> themes;
+        std::function<std::string()> active_theme_id;
+        std::function<void(const std::string&)> select_theme;
+        std::function<bool()> candidate_window_visible;
+        std::function<void()> toggle_candidate_window;
+        std::function<bool()> next_word_prediction_enabled;
+        std::function<void()> toggle_next_word_prediction;
         // Font picker (wrench menu): the installed Bangla-capable families,
         // the active family (empty = OS default), and the change handler.
         std::function<std::vector<std::wstring>()> fonts;
