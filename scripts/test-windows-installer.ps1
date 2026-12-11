@@ -266,8 +266,13 @@ if (Test-Path -LiteralPath $programDataDirectory) {
     throw "Expected a clean CI runner; ProgramData directory already exists: $programDataDirectory"
 }
 New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
-$legacyService = Join-Path $installDirectory 'suborno_windows_tsf.dll'
+$legacyServiceDirectory = Join-Path $programDataDirectory 'components\tsf\x64'
+New-Item -ItemType Directory -Force -Path $legacyServiceDirectory | Out-Null
+$legacyService = Join-Path $legacyServiceDirectory 'suborno_windows_tsf.dll'
 Copy-Item -LiteralPath $legacyServiceBuild -Destination $legacyService
+# Some older releases also left a private DLL copy under Program Files.
+$legacyProgramFilesService = Join-Path $installDirectory 'suborno_windows_tsf.dll'
+Copy-Item -LiteralPath $legacyServiceBuild -Destination $legacyProgramFilesService
 Copy-Item -LiteralPath (Join-Path $PWD 'THIRD_PARTY_NOTICES.md') `
     -Destination (Join-Path $installDirectory 'THIRD_PARTY_NOTICES.md')
 foreach ($legacyFile in @('sqlite3.dll', 'icuuc.dll', 'vcruntime140.dll', 'msvcp140.dll')) {
@@ -437,7 +442,7 @@ if (Test-Path -LiteralPath $installDirectory) {
     throw 'Suborno installation directory remains after uninstall.'
 }
 if (Test-Path -LiteralPath $programDataDirectory) {
-    throw 'Suborno service files remain in ProgramData after uninstall.'
+    throw 'Suborno shared resources remain in ProgramData after uninstall.'
 }
 Assert-UserDataPreserved
 if (Test-Path -LiteralPath $desktopShortcut) {
