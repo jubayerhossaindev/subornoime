@@ -29,6 +29,7 @@ add_executable(suborno_unit_tests
     unit/bijoy_test.cpp
     unit/engine_test.cpp
     unit/settings_test.cpp
+    unit/win32_ui_settings_test.cpp
     unit/linguistic_regression_test.cpp
     unit/layout_typing_regression_test.cpp
     unit/probhat_layout_test.cpp

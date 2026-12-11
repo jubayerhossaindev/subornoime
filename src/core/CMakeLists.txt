@@ -2,6 +2,8 @@
 add_library(suborno_core STATIC
     project.cpp
     engine.cpp
+    win32_ui_settings.cpp
+    user_dictionary_maintenance.cpp
     c_api.cpp
     ui_strings.cpp
     diagnostics.cpp

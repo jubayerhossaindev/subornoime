@@ -434,6 +434,7 @@ void Dictionary::initialize_schema() {
         "  word TEXT NOT NULL,"
         "  normalized TEXT NOT NULL,"
         "  frequency INTEGER NOT NULL DEFAULT 1,"
+        "  kind TEXT NOT NULL DEFAULT 'learned',"
         "  PRIMARY KEY(word, normalized));"
         "CREATE INDEX IF NOT EXISTS idx_dictionary_user_alias_normalized "
         "ON dictionary_user_aliases(normalized COLLATE NOCASE);"
@@ -526,6 +527,29 @@ void Dictionary::initialize_schema() {
             DictionaryErrorCategory::step, step_rc, "Unable to inspect dictionary columns");
     }
 
+    sqlite3_stmt* alias_column_stmt = nullptr;
+    const int alias_prepare_rc = sqlite3_prepare_v2(
+        storage_->db, "PRAGMA table_info(dictionary_user_aliases)", -1, &alias_column_stmt, nullptr);
+    if (alias_prepare_rc != SQLITE_OK) {
+        throw DictionaryError(DictionaryErrorCategory::schema,
+                              alias_prepare_rc,
+                              "Unable to inspect dictionary alias schema");
+    }
+    bool has_alias_kind = false;
+    int alias_step_rc = SQLITE_OK;
+    while ((alias_step_rc = sqlite3_step(alias_column_stmt)) == SQLITE_ROW) {
+        const unsigned char* name = sqlite3_column_text(alias_column_stmt, 1);
+        if (name != nullptr && std::string(reinterpret_cast<const char*>(name)) == "kind") {
+            has_alias_kind = true;
+        }
+    }
+    sqlite3_finalize(alias_column_stmt);
+    if (alias_step_rc != SQLITE_DONE) {
+        throw DictionaryError(DictionaryErrorCategory::step,
+                              alias_step_rc,
+                              "Unable to inspect dictionary alias columns");
+    }
+
     const auto add_column = [this](const char* definition, const char* what) {
         char* alter_error = nullptr;
         const int alter_rc = sqlite3_exec(storage_->db, definition, nullptr, nullptr, &alter_error);
@@ -574,6 +598,13 @@ void Dictionary::initialize_schema() {
             "ALTER TABLE dictionary_entries "
             "ADD COLUMN origin TEXT NOT NULL DEFAULT 'seed';",
             "origin");
+    }
+
+    if (!has_alias_kind) {
+        add_column(
+            "ALTER TABLE dictionary_user_aliases "
+            "ADD COLUMN kind TEXT NOT NULL DEFAULT 'learned';",
+            "dictionary user alias kind");
     }
 
     // Category/origin indexes can only exist after the columns are present
@@ -630,6 +661,28 @@ void Dictionary::initialize_schema() {
         throw DictionaryError(DictionaryErrorCategory::schema,
                               alias_migration_rc,
                               "Unable to migrate learned dictionary aliases: " + message);
+    }
+
+    // Existing schema-v4 databases stored personal dictionary mappings and
+    // learned choices in one table. Preserve pinned words' canonical aliases.
+    char* alias_kind_error = nullptr;
+    const int alias_kind_rc = sqlite3_exec(
+        storage_->db,
+        "UPDATE dictionary_user_aliases SET kind='personal' "
+        "WHERE EXISTS (SELECT 1 FROM dictionary_entries AS entries "
+        "WHERE entries.word=dictionary_user_aliases.word "
+        "AND entries.user_pinned=1 "
+        "AND entries.normalized=dictionary_user_aliases.normalized);",
+        nullptr,
+        nullptr,
+        &alias_kind_error);
+    if (alias_kind_rc != SQLITE_OK) {
+        const std::string message =
+            alias_kind_error == nullptr ? "unknown SQLite error" : alias_kind_error;
+        sqlite3_free(alias_kind_error);
+        throw DictionaryError(DictionaryErrorCategory::schema,
+                              alias_kind_rc,
+                              "Unable to classify existing dictionary aliases: " + message);
     }
 
     char* version_three_error = nullptr;
@@ -884,6 +937,36 @@ void Dictionary::clear_user_entries() {
     }
     storage_->cache_clear();
     storage_->log_event("clear-user", "", "all user entries removed");
+}
+
+void Dictionary::clear_candidate_choices() {
+    std::lock_guard<std::mutex> lock(storage_->write_mutex);
+    begin_dictionary_transaction(storage_->db);
+    char* error = nullptr;
+    const int rc = sqlite3_exec(storage_->db,
+                                "DELETE FROM dictionary_user_aliases WHERE kind='learned';",
+                                nullptr,
+                                nullptr,
+                                &error);
+    if (rc != SQLITE_OK) {
+        const std::string message = error == nullptr ? "unknown SQLite error" : error;
+        sqlite3_free(error);
+        sqlite3_exec(storage_->db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        throw DictionaryError(DictionaryErrorCategory::step, rc, message);
+    }
+    try {
+        commit_dictionary_transaction(storage_->db);
+    } catch (...) {
+        sqlite3_exec(storage_->db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        throw;
+    }
+    storage_->cache_clear();
+    storage_->log_event("clear-choices", "", "learned candidate aliases removed");
+}
+
+void Dictionary::clear_cache() {
+    std::lock_guard<std::mutex> lock(storage_->write_mutex);
+    storage_->cache_clear();
 }
 
 int Dictionary::schema_version() const {
@@ -1149,10 +1232,11 @@ void Dictionary::add_user_word(const std::string& word, const std::string& norma
             "user dictionary entry");
         execute_two_text_statement(
             storage_->db,
-            "INSERT INTO dictionary_user_aliases(word, normalized, frequency) "
-            "VALUES(?, ?, 1) "
+            "INSERT INTO dictionary_user_aliases(word, normalized, frequency, kind) "
+            "VALUES(?, ?, 1, 'personal') "
             "ON CONFLICT(word, normalized) DO UPDATE SET "
-            "frequency=MIN(dictionary_user_aliases.frequency+1, 2147483647);",
+            "frequency=MIN(dictionary_user_aliases.frequency+1, 2147483647),"
+            "kind='personal';",
             word,
             normalized,
             "user dictionary alias");

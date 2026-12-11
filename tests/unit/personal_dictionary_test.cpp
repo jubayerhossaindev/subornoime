@@ -622,3 +622,47 @@ TEST(DictionaryTransitionsTest, TransitionsSurviveReopenAndKeepSchemaVersionFour
 
     static_cast<void>(std::remove(db_path.c_str()));
 }
+
+
+TEST(PersonalDictionaryTest, ClearingCandidateChoicesPreservesPersonalDictionaryAliases) {
+    const std::string db_path = temporary_database_path("suborno_candidate_choices_clear_test.sqlite");
+    static_cast<void>(std::remove(db_path.c_str()));
+
+    suborno::dictionary::Dictionary dictionary(db_path);
+    dictionary.add_entry("বাংলা", "bangla", 10);
+    dictionary.record_commit("বাংলা", "bangla", "bngla");
+    dictionary.add_user_word("নিজস্ব", "nijoshsho");
+    dictionary.record_commit("নিজস্ব", "nijoshsho", "nijosh");
+
+    ASSERT_EQ(dictionary.find_matches("bngla"), std::vector<std::string>{"বাংলা"});
+    ASSERT_EQ(dictionary.find_matches("nijosh"), std::vector<std::string>{"নিজস্ব"});
+    ASSERT_EQ(dictionary.find_matches("nijoshsho"), std::vector<std::string>{"নিজস্ব"});
+    ASSERT_EQ(dictionary.stats().user_aliases, 3U);
+
+    dictionary.clear_candidate_choices();
+
+    EXPECT_TRUE(dictionary.find_matches("bngla").empty());
+    EXPECT_TRUE(dictionary.find_matches("nijosh").empty());
+    EXPECT_EQ(dictionary.find_matches("nijoshsho"), std::vector<std::string>{"নিজস্ব"});
+    EXPECT_EQ(dictionary.stats().user_aliases, 1U);
+    EXPECT_EQ(dictionary.list_user_words().size(), 2U);
+
+    static_cast<void>(std::remove(db_path.c_str()));
+}
+
+TEST(PersonalDictionaryTest, ClearCacheInvalidatesResultsAfterAnotherConnectionWrites) {
+    const std::string db_path = temporary_database_path("suborno_dictionary_external_cache_clear_test.sqlite");
+    static_cast<void>(std::remove(db_path.c_str()));
+
+    suborno::dictionary::Dictionary cached(db_path);
+    suborno::dictionary::Dictionary writer(db_path);
+    cached.add_entry("বাংলা", "bangla", 10);
+    cached.record_commit("বাংলা", "bangla", "bngla");
+
+    ASSERT_EQ(cached.find_matches("bngla"), std::vector<std::string>{"বাংলা"});
+    writer.clear_candidate_choices();
+    cached.clear_cache();
+    EXPECT_TRUE(cached.find_matches("bngla").empty());
+
+    static_cast<void>(std::remove(db_path.c_str()));
+}

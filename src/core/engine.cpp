@@ -251,6 +251,18 @@ void Engine::record_committed_word(const std::string& committed_word_normalized)
     last_committed_word_ = committed_word_normalized;
 }
 
+bool Engine::invalidate_dictionary_cache() noexcept {
+    if (dictionary_ == nullptr) {
+        return true;
+    }
+    try {
+        dictionary_->clear_cache();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 bool Engine::clear_learnt_words() {
     // Forget the in-memory context first: even if the dictionary clear throws,
 

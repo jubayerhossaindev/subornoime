@@ -212,6 +212,9 @@ void CALLBACK foreground_changed(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, 
 
     // TSF IME and the desktop shell.
 
+    if (!g_engine->invalidate_dictionary_cache()) {
+        ::OutputDebugStringW(L"Suborno: failed to invalidate the standalone dictionary cache.\\n");
+    }
     (void)g_engine->reload_settings_if_changed();
     if (g_active_layout_id != nullptr && g_engine->active_layout_id() != *g_active_layout_id) {
         std::unique_ptr<suborno::layout::InputSession> replacement = g_engine->create_session();

@@ -1047,6 +1047,9 @@ STDMETHODIMP SubornoTextService::OnSetFocus(BOOL foreground) {
 
         // settings file on every focus change.
 
+        if (!m_engine->invalidate_dictionary_cache()) {
+            OutputDebugStringW(L"Suborno: failed to invalidate the TSF dictionary cache.\\n");
+        }
         m_engine->reload_settings_if_changed();
         _UpdateInputIndicators();
 

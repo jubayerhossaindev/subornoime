@@ -4,6 +4,7 @@
 # upstream GPL-3.0-or-later behaviour contracts; see LICENSE and
 # reports/ for the provenance and the parity evidence.
 add_library(suborno_compat STATIC
+    compat_settings.cpp
     compat_dictionary_loader.cpp
     compat_candidates.cpp
     compat_classic_engine.cpp

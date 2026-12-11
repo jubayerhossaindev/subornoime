@@ -218,11 +218,24 @@ class AppHost final : public suborno::app::IAppController {
   }
 
   void ClearLearntWords() override {
-    SettingsStore::ClearLearntWords();
+    if (!SettingsStore::ClearLearntWords()) {
+      MessageBoxW(hwndHost_,
+                  L"Suborno could not clear learned words. The dictionary database may be in use.",
+                  L"Suborno Settings",
+                  MB_OK | MB_ICONERROR);
+      return;
+    }
+    SettingsStore::NotifySettingsChanged();
   }
 
   void ClearCandidateChoices() override {
-    SettingsStore::ClearCandidateChoices();
+    if (!SettingsStore::ClearCandidateChoices()) {
+      MessageBoxW(hwndHost_,
+                  L"Suborno could not clear candidate choices. The dictionary database may be in use.",
+                  L"Suborno Settings",
+                  MB_OK | MB_ICONERROR);
+      return;
+    }
     SettingsStore::NotifySettingsChanged();
   }
 

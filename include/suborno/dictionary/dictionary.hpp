@@ -125,6 +125,10 @@ class Dictionary {
     // Clears all user learning: user words, user frequencies AND the
     // next-word transition history (system entries are untouched).
     void clear_user_entries();
+    /// Removes learned candidate aliases without deleting pinned personal dictionary entries.
+    void clear_candidate_choices();
+    /// Invalidates cached lookups after another process changes the same database.
+    void clear_cache();
     [[nodiscard]] int schema_version() const;
     [[nodiscard]] std::vector<std::string> find_matches(const std::string& normalized,
                                                         std::size_t limit = 16) const;

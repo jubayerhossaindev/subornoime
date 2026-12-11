@@ -80,6 +80,8 @@ class Engine {
     // the transition history) and forgets the last committed word. Settings
     // are untouched; returns false when no dictionary is configured.
     bool clear_learnt_words();
+    /// Returns false when cross-process dictionary cache invalidation fails.
+    [[nodiscard]] bool invalidate_dictionary_cache() noexcept;
     [[nodiscard]] std::string last_committed_word() const;
 
     settings::SettingsStatus save_settings(const settings::EngineSettings& settings);

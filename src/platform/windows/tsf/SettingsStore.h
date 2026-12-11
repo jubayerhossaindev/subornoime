@@ -19,8 +19,8 @@ class SettingsStore {
   // Learnt words & candidate choice persistence under %APPDATA%\Suborno
   static std::unordered_map<std::string, std::string> LoadLearntChoices();
   static void SaveLearntChoice(const std::string& rawKeysUtf8, const std::string& chosenUtf8);
-  static void ClearLearntWords();
-  static void ClearCandidateChoices();
+  static bool ClearLearntWords();
+  static bool ClearCandidateChoices();
 };
 
 }  // namespace suborno::tsf
