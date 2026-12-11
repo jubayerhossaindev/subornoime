@@ -121,6 +121,8 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     HFONT font_small = nullptr;
     bool english_mode = true;
     bool shift = false;
+    bool caps_lock = false;
+    bool control = false;
     bool visible_state = false;
     bool mouse_tracked = false;
     int hover_key = -1;  // flat key index, -1 = none
@@ -286,102 +288,92 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
         }
     }
 
-    // Label for a flat key in the current mode.
+    bool is_modifier(OskKeyKind kind) const noexcept {
+        return kind == OskKeyKind::shift || kind == OskKeyKind::caps_lock
+               || kind == OskKeyKind::control;
+    }
+
+    bool modifier_is_active(int flat) const noexcept {
+        const OskKeyKind kind = key_definition(flat).kind;
+        if (kind == OskKeyKind::shift) {
+            return shift;
+        }
+        if (kind == OskKeyKind::caps_lock) {
+            return caps_lock;
+        }
+        if (kind == OskKeyKind::control) {
+            return control;
+        }
+        return false;
+    }
 
     std::wstring key_label(int flat) const {
-        if (flat == special_shift) {
-            return shift ? L"⇧" : L"Shift";
+        const OskKeyDef& definition = key_definition(flat);
+        if (definition.kind != OskKeyKind::character) {
+            if (definition.kind == OskKeyKind::shift && shift) {
+                return L"⇧";
+            }
+            return definition.special_label != nullptr
+                       ? std::wstring(definition.special_label)
+                       : std::wstring{};
         }
-        if (flat == special_space) {
-            return L"Space";
-        }
-        if (flat == special_backspace) {
-            return L"⌫";
-        }
-        if (flat == special_enter) {
-            return L"↵";
-        }
-        const int row = flat / 10;
-        const int column = flat % 10;
-        const OskKeyDef def =
-            letter_rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)];
-        if (def.base == L'\0') {
-            return L"";
-        }
-        if (is_english()) {
-            const wchar_t letter = shift ? static_cast<wchar_t>(::towupper(def.base)) : def.base;
-            return std::wstring(1, letter);
-        }
-        // Bangla mode: show what the active layout actually produces for the
 
-        // typed letter — uppercase when shift is on, so the OSK mirrors the
-
-        // real keyboard behavior (e.g. Shift+k types the aspirated form).
+        const bool alphabetic = definition.base >= L'a' && definition.base <= L'z';
+        const bool uppercase = shift ^ (caps_lock && alphabetic);
+        const wchar_t display = uppercase ? definition.shifted : definition.base;
+        if (is_english() || !alphabetic) {
+            return std::wstring(1, display);
+        }
 
         std::wstring label;
         if (host.bangla_preview) {
-            const std::string letter = shift
-                                           ? std::string(1, static_cast<char>(::toupper(def.base)))
-                                           : std::string(1, static_cast<char>(def.base));
-            label = host.bangla_preview(letter);
+            const char input_character = static_cast<char>(uppercase
+                                                               ? definition.shifted
+                                                               : definition.base);
+            label = host.bangla_preview(std::string(1, input_character));
         }
-        return bangla_or_latin(label, def.base);
+        return bangla_or_latin(label, display);
     }
 
     UINT key_virtual_key(int flat) const noexcept {
-        if (flat == special_space) {
-            return VK_SPACE;
-        }
-        if (flat == special_backspace) {
-            return VK_BACK;
-        }
-        if (flat == special_enter) {
-            return VK_RETURN;
-        }
-        if (flat >= special_shift) {
-            return 0;  // handled locally
-        }
-        const int row = flat / 10;
-        const int column = flat % 10;
-        return letter_rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)]
-            .virtual_key;
+        return key_definition(flat).virtual_key;
     }
 
-    void send_virtual_key(UINT virtual_key, bool shifted) {
-        // Inject the real key so the TSF text service (and the host
-
-        // application) see a genuine keystroke: transliteration, candidate
-
-        // selection, learning and encoding all run through the normal path.
-
-        // Worst case is four events: shift down, key down, key up, shift up
-
-        // (the plain path sends two). The array size must match the maximum
-
-        // count so SendInput only ever reads initialized elements.
-
-        INPUT inputs[4]{};
+    void send_virtual_key(UINT virtual_key, bool shifted, bool control_pressed) {
+        // Inject genuine virtual keys so the active application receives the
+        // same Tab, editing, punctuation and modifier semantics as hardware.
+        INPUT inputs[6]{};
         int count = 0;
-        if (shifted && virtual_key != VK_SPACE && virtual_key != VK_BACK
-            && virtual_key != VK_RETURN) {
+        if (control_pressed) {
+            inputs[count].type = INPUT_KEYBOARD;
+            inputs[count].ki.wVk = VK_CONTROL;
+            ++count;
+        }
+        if (shifted) {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
-            inputs[count].ki.dwFlags = 0;
             ++count;
         }
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
-        inputs[count].ki.wScan = static_cast<WORD>(::MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC));
+        inputs[count].ki.wScan =
+            static_cast<WORD>(::MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC));
         ++count;
+
         inputs[count].type = INPUT_KEYBOARD;
         inputs[count].ki.wVk = static_cast<WORD>(virtual_key);
         inputs[count].ki.wScan = inputs[count - 1].ki.wScan;
         inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
         ++count;
-        if (shifted && virtual_key != VK_SPACE && virtual_key != VK_BACK
-            && virtual_key != VK_RETURN) {
+        if (shifted) {
             inputs[count].type = INPUT_KEYBOARD;
             inputs[count].ki.wVk = VK_SHIFT;
+            inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
+            ++count;
+        }
+        if (control_pressed) {
+            inputs[count].type = INPUT_KEYBOARD;
+            inputs[count].ki.wVk = VK_CONTROL;
             inputs[count].ki.dwFlags = KEYEVENTF_KEYUP;
             ++count;
         }
@@ -389,20 +381,30 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     }
 
     void handle_key_click(int flat) {
-        if (flat == special_shift) {
+        const OskKeyDef& definition = key_definition(flat);
+        switch (definition.kind) {
+        case OskKeyKind::shift:
             shift = !shift;
             repaint();
             return;
+        case OskKeyKind::caps_lock:
+            caps_lock = !caps_lock;
+            send_virtual_key(VK_CAPITAL, false, false);
+            repaint();
+            return;
+        case OskKeyKind::control:
+            control = !control;
+            repaint();
+            return;
+        default:
+            break;
         }
-        const UINT virtual_key = key_virtual_key(flat);
-        if (virtual_key != 0) {
-            send_virtual_key(virtual_key, shift);
-        }
-        // Modifiers do not latch (real keyboards release shift after the key).
 
-        if (shift) {
-            shift = false;
-        }
+        const bool shifted = shift;
+        const bool control_pressed = control;
+        send_virtual_key(key_virtual_key(flat), shifted, control_pressed);
+        shift = false;
+        control = false;
         repaint();
     }
 
@@ -441,24 +443,8 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
         return -1;
     }
 
-    // A letter-row slot with no physical key behind it (the trailing filler
-
-    // in the 10-column grid) is dead: it paints nothing, never hit-tests
-
-    // and is not exposed through UI Automation.
-
     bool key_is_live(int flat) const noexcept {
-        if (flat < 0 || flat >= flat_key_count) {
-            return false;
-        }
-        if (flat >= special_shift) {
-            return true;  // Shift / Space / Backspace / Enter
-        }
-        const int row = flat / 10;
-        const int column = flat % 10;
-        return letter_rows[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)]
-                   .virtual_key
-               != 0;
+        return flat >= 0 && flat < flat_key_count;
     }
 
     void repaint() const noexcept {
@@ -531,32 +517,43 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
         }
         const int flat = index - a11y_first_key;
         if (flat < 0 || flat >= flat_key_count || !key_is_live(flat)) {
-            return false;  // dead grid slots are not exposed as elements
+            return false;
         }
+        const OskKeyDef& definition = key_definition(flat);
         out.role = ui_access::ElementRole::button;
         out.rect = flat_key_rect(flat);
         out.supports_invoke = true;
-        // Words for the special keys (the display glyphs ⇧/⌫/↵ do not
-
-        // announce well); the displayed label for letters/digits.
-
-        switch (flat) {
-        case special_shift:
+        if (is_modifier(definition.kind)) {
+            out.supports_toggle = true;
+            out.toggle_state_on = modifier_is_active(flat);
+        }
+        switch (definition.kind) {
+        case OskKeyKind::tab:
+            out.name = ui::text("osk.key.tab", L"Tab");
+            return true;
+        case OskKeyKind::caps_lock:
+            out.name = ui::text("osk.key.caps_lock", L"Caps Lock");
+            return true;
+        case OskKeyKind::shift:
             out.name = ui::text("osk.key.shift", L"Shift");
             return true;
-        case special_space:
+        case OskKeyKind::control:
+            out.name = ui::text("osk.key.control", L"Control");
+            return true;
+        case OskKeyKind::space:
             out.name = ui::text("osk.key.space", L"Space");
             return true;
-        case special_backspace:
+        case OskKeyKind::backspace:
             out.name = ui::text("osk.key.backspace", L"Backspace");
             return true;
-        case special_enter:
+        case OskKeyKind::enter:
             out.name = ui::text("osk.key.enter", L"Enter");
             return true;
-        default:
+        case OskKeyKind::character:
             out.name = key_label(flat);
             return true;
         }
+        return false;
     }
 
     int focused_element() const override {
@@ -590,8 +587,13 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
         return true;
     }
 
-    bool toggle_element(int) override {
-        return false;
+    bool toggle_element(int index) override {
+        const int flat = index - a11y_first_key;
+        if (flat < 0 || flat >= flat_key_count || !is_modifier(key_definition(flat).kind)) {
+            return false;
+        }
+        handle_key_click(flat);
+        return true;
     }
 
     bool expand_element(int, bool) override {
@@ -699,9 +701,9 @@ LRESULT CALLBACK osk_window_proc(HWND window, UINT message, WPARAM w_param, LPAR
             }
             const RECT rect = window_state->flat_key_rect(flat);
             const std::wstring label = window_state->key_label(flat);
-            const bool special = flat >= OskWindow::OskWindowState::special_shift;
-            const bool active =
-                flat == OskWindow::OskWindowState::special_shift && window_state->shift;
+            const OskKeyKind kind = window_state->key_definition(flat).kind;
+            const bool special = kind != OskKeyKind::character;
+            const bool active = window_state->modifier_is_active(flat);
             const bool hover = flat == window_state->hover_key;
             const bool pressed = flat == window_state->pressed_key;
             // Fluent state model: pressed dims below hover (dark mode:
