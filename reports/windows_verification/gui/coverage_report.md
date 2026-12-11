@@ -12,7 +12,7 @@ Skipped/blocked interactions never count as successful.
 
 | Metric | Discovered | Tested (runtime) | Coverage |
 |---|---|---|---|
-| Windows | 7 (main, topbar, settings, OSK, toast, menu popup, candidate) | 0 runtime / 7 source-audited | 0% |
+| Windows | 6 (main, topbar, settings, OSK, menu popup, candidate) | 0 runtime / 7 source-audited | 0% |
 | Controls | 31 semantic actions + topbar zones + menu items + OSK keys | 0 runtime / all source-mapped | 0% |
 | Applicable interactions | 98 harness check ids + manual-protocol rows | 0 | 0% |
 | Workflows | 6 (A–F) | 0 | 0% |
