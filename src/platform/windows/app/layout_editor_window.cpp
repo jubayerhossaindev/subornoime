@@ -22,6 +22,7 @@ constexpr int control_rule_value = 6104;
 constexpr int control_add_rule = 6105;
 constexpr int control_apply_layout = 6106;
 constexpr int control_close = 6107;
+constexpr int control_preview = 6108;
 
 std::string wide_to_utf8(const std::wstring& value) {
     if (value.empty()) {
@@ -151,6 +152,15 @@ void LayoutEditorWindow::create_controls() {
                                     reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_input)),
                                     instance_,
                                     nullptr);
+    preview_label_ = ::CreateWindowExW(0,
+                                       L"STATIC",
+                                       L"",
+                                       WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
+                                       0, 0, 0, 0,
+                                       window_,
+                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(control_preview)),
+                                       instance_,
+                                       nullptr);
     rule_key_edit_ = ::CreateWindowExW(WS_EX_CLIENTEDGE,
                                        L"EDIT",
                                        L"",
@@ -245,6 +255,8 @@ void LayoutEditorWindow::layout_controls() {
     };
     place(layout_combo_, margin, scaled(62), content_width, edit_height);
     place(input_edit_, margin, scaled(126), content_width, edit_height);
+    place(preview_label_, margin + scaled(14), scaled(198),
+          content_width - scaled(28), scaled(34));
     place(rule_key_edit_, margin, scaled(298), scaled(174), edit_height);
     place(rule_value_edit_, margin + scaled(184), scaled(298), scaled(190), edit_height);
     place(add_rule_button_, margin + scaled(382), scaled(298), content_width - scaled(382), edit_height);
@@ -294,6 +306,9 @@ void LayoutEditorWindow::update_preview() {
     if (preview_text_.empty() && !input.empty()) {
         preview_text_ = input;
     }
+    if (preview_label_ != nullptr) {
+        ::SetWindowTextW(preview_label_, preview_text_.c_str());
+    }
     ::InvalidateRect(window_, nullptr, FALSE);
 }
 
@@ -335,11 +350,6 @@ void LayoutEditorWindow::paint(HDC device_context) {
     ui::draw_text(device_context, L"Live preview",
                   RECT{scaled(38), scaled(174), width_ - scaled(38), scaled(198)},
                   ui::theme_text_inactive(), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    ui::draw_text(device_context,
-                  preview_text_.c_str(),
-                  RECT{scaled(38), scaled(198), width_ - scaled(38), scaled(232)},
-                  ui::theme_text(),
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     ui::draw_text(device_context,
                   L"Custom Auto-Correct Rule  (Roman Trigger  →  Bangla Replacement)",
                   RECT{scaled(24), scaled(260), width_ - scaled(24), scaled(288)},
@@ -436,7 +446,8 @@ LRESULT LayoutEditorWindow::handle_message(UINT message, WPARAM w_param, LPARAM 
         return 0;
     }
     case WM_CTLCOLOREDIT:
-    case WM_CTLCOLORLISTBOX: {
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLORSTATIC: {
         HDC device_context = reinterpret_cast<HDC>(w_param);
         ::SetTextColor(device_context, ui::theme_text());
         ::SetBkColor(device_context, ui::theme_surface_raised());
