@@ -5,6 +5,7 @@
 #include <string>
 
 #include "compat_settings.hpp"
+#include "compat_autocorrect.hpp"
 
 // Suborno Classic expectations: the layout is driven by Suborno's clean-room
 // engine (src/layouts/compat), whose behaviour contract follows the

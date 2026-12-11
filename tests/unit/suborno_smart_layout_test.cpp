@@ -5,6 +5,7 @@
 #include <string>
 
 #include "compat_settings.hpp"
+#include "compat_autocorrect.hpp"
 
 // Suborno Smart expectations: the layout is driven by Suborno's clean-room
 // legacy phonetic reference-behaviour engine (src/layouts/compat), so the

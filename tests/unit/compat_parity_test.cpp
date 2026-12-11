@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "compat_settings.hpp"
+#include "compat_autocorrect.hpp"
 #include "suborno/layouts/khipro/khipro_layout.hpp"
 #include "suborno/layouts/phonetic/suborno_smart_layout.hpp"
 #include "suborno/layouts/phonetic/suborno_classic_layout.hpp"
@@ -370,6 +371,10 @@ TEST(CompatParityTest, ReproducesOriginalLegacyEngineOutputs) {
     // correction disabled (stub autocorrect), so mirror that here.
 
     compat::set_phonetic_correction(false);
+    ASSERT_FALSE(compat::get_phonetic_correction());
+    std::string uncorrected;
+    EXPECT_FALSE(compat::apply_autocorrect_gate("dhaka", uncorrected));
+    EXPECT_EQ(uncorrected, "dhaka");
 
     for (const ParityRow& row : parity_rows) {
         EXPECT_EQ(classic.transliterate(row.input), row.classic) << "classic: " << row.input;

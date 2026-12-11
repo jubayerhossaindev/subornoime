@@ -491,7 +491,12 @@ class AppHost final : public suborno::app::IAppController {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, PWSTR lpCmdLine, int /*nCmdShow*/) {
+int WINAPI wWinMain(_In_ HINSTANCE hInstance,
+                    _In_opt_ HINSTANCE hPrevInstance,
+                    _In_ LPWSTR lpCmdLine,
+                    _In_ int nCmdShow) {
+  (void)hPrevInstance;
+  (void)nCmdShow;
   const std::wstring cmdLine = lpCmdLine ? lpCmdLine : L"";
 
   if (cmdLine == L"--quit") {

@@ -116,6 +116,7 @@ void TopbarWindow::Destroy() {
 
 void TopbarWindow::Show(bool visible) {
   if (!hwnd_ && !Create()) return;
+  if (hwnd_ == nullptr) return;
   ShowWindow(hwnd_, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
   if (visible) {
     ResetIdleTimer();

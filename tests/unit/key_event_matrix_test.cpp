@@ -59,10 +59,6 @@ constexpr PhysicalKey all_non_text_keys[] = {PhysicalKey::tab,
                                              PhysicalKey::arrow_right,
                                              PhysicalKey::arrow_down};
 
-constexpr bool is_suppressor(const KeyModifiers& modifiers) noexcept {
-    return modifiers.control || modifiers.alt || modifiers.windows;
-}
-
 }  // namespace
 
 TEST(KeyEventMatrix, EditingNavigationAndActionKeysAreClassified) {
