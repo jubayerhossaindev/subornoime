@@ -6,7 +6,6 @@
 namespace suborno::platform::windows::standalone {
 namespace {
 
-constexpr wchar_t class_name[] = L"SubornoStandaloneTray";
 constexpr UINT tray_callback_message = WM_APP + 1;
 constexpr int icon_resource_id = 101;  // IDI_SUBORNO in the shared .rc template
 
@@ -43,7 +42,7 @@ bool StandaloneTray::create(HINSTANCE instance,
     window_class.cbSize = sizeof(window_class);
     window_class.lpfnWndProc = &StandaloneTray::proc_thunk;
     window_class.hInstance = instance;
-    window_class.lpszClassName = class_name;
+    window_class.lpszClassName = standalone_tray_window_class;
     if (::RegisterClassExW(&window_class) == 0) {
         return false;
     }
@@ -53,8 +52,8 @@ bool StandaloneTray::create(HINSTANCE instance,
     // TaskbarCreated broadcast so the icon survives explorer.exe restarts.
 
     window_ = ::CreateWindowExW(WS_EX_TOOLWINDOW,
-                                class_name,
-                                L"Suborno Standalone",
+                                standalone_tray_window_class,
+                                standalone_tray_window_title,
                                 WS_OVERLAPPED,
                                 0,
                                 0,
@@ -185,6 +184,13 @@ LRESULT CALLBACK StandaloneTray::proc_thunk(HWND window,
 LRESULT StandaloneTray::proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) noexcept {
     (void)wparam;
     switch (message) {
+    case standalone_query_enabled_message:
+        return bangla_on_ ? TRUE : FALSE;
+    case standalone_toggle_message:
+        if (callbacks_.on_toggle) {
+            callbacks_.on_toggle();
+        }
+        return 0;
     case tray_callback_message:
         if (LOWORD(lparam) == WM_LBUTTONUP || LOWORD(lparam) == WM_RBUTTONUP
             || LOWORD(lparam) == WM_CONTEXTMENU) {
