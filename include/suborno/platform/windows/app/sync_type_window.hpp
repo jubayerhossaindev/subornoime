@@ -29,6 +29,8 @@ class SyncTypeWindow final {
 
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
+    HWND address_label_ = nullptr;
+    HWND copy_button_ = nullptr;
     HFONT heading_font_ = nullptr;
     HFONT message_font_ = nullptr;
     HFONT address_font_ = nullptr;
