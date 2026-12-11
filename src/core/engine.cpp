@@ -99,13 +99,30 @@ Engine::Engine(const EngineConfig& config)
 
         // so per-thread TSF engines never race each other here.
 
-        const std::filesystem::path ac_json = config.assets_path / "dictionaries" / "ac.json";
-        const std::filesystem::path khipro_mim = config.assets_path / "layouts" / "bn-khipro.mim";
-        std::error_code ec;
-        if (std::filesystem::exists(ac_json, ec)) {
-            DictionaryLoader::set_override_path(ac_json.wstring());
+        const std::filesystem::path bundled_ac_json =
+            config.assets_path / "dictionaries" / "ac.json";
+        const std::filesystem::path user_ac_json =
+            config.settings_path.empty()
+                ? std::filesystem::path{}
+                : config.settings_path.parent_path() / "dictionaries" / "ac.json";
+        const std::filesystem::path khipro_mim =
+            config.assets_path / "layouts" / "bn-khipro.mim";
+        std::error_code filesystem_error;
+        // User corrections take precedence over bundled defaults and survive
+        // app upgrades. The same path is used by Layout Editor and runtime.
+        const bool user_dictionary_exists =
+            !user_ac_json.empty()
+            && std::filesystem::is_regular_file(user_ac_json, filesystem_error)
+            && !filesystem_error;
+        if (user_dictionary_exists) {
+            DictionaryLoader::set_override_path(user_ac_json.wstring());
+        } else if (std::filesystem::is_regular_file(bundled_ac_json, filesystem_error)
+                   && !filesystem_error) {
+            DictionaryLoader::set_override_path(bundled_ac_json.wstring());
         }
-        if (std::filesystem::exists(khipro_mim, ec)) {
+        filesystem_error.clear();
+        if (std::filesystem::is_regular_file(khipro_mim, filesystem_error)
+            && !filesystem_error) {
             compat::set_khipro_spec_override(khipro_mim.wstring());
         }
     }
