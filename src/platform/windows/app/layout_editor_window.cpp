@@ -23,6 +23,33 @@ constexpr int control_add_rule = 6105;
 constexpr int control_apply_layout = 6106;
 constexpr int control_close = 6107;
 
+std::string wide_to_utf8(const std::wstring& value) {
+    if (value.empty()) {
+        return {};
+    }
+    const int required = ::WideCharToMultiByte(CP_UTF8,
+                                                WC_ERR_INVALID_CHARS,
+                                                value.data(),
+                                                static_cast<int>(value.size()),
+                                                nullptr,
+                                                0,
+                                                nullptr,
+                                                nullptr);
+    if (required <= 0) {
+        return {};
+    }
+    std::string result(static_cast<std::size_t>(required), '\\0');
+    const int converted = ::WideCharToMultiByte(CP_UTF8,
+                                                 WC_ERR_INVALID_CHARS,
+                                                 value.data(),
+                                                 static_cast<int>(value.size()),
+                                                 result.data(),
+                                                 required,
+                                                 nullptr,
+                                                 nullptr);
+    return converted == required ? result : std::string{};
+}
+
 std::wstring read_control_text(HWND control) {
     if (control == nullptr) {
         return {};
@@ -255,7 +282,7 @@ void LayoutEditorWindow::update_preview() {
         return;
     }
     const std::wstring input = read_control_text(input_edit_);
-    const std::string utf8_input = ui::wide_to_utf8(input);
+    const std::string utf8_input = wide_to_utf8(input);
     std::string layout_id;
     if (layout_combo_ != nullptr && selected_layout_index_ >= 0
         && selected_layout_index_ < static_cast<int>(layouts_.size())) {
@@ -271,8 +298,8 @@ void LayoutEditorWindow::update_preview() {
 }
 
 void LayoutEditorWindow::add_rule() {
-    const std::string key = ui::wide_to_utf8(read_control_text(rule_key_edit_));
-    const std::string value = ui::wide_to_utf8(read_control_text(rule_value_edit_));
+    const std::string key = wide_to_utf8(read_control_text(rule_key_edit_));
+    const std::string value = wide_to_utf8(read_control_text(rule_value_edit_));
     if (key.empty() || value.empty()) {
         status_text_ = L"Enter both a Roman key and a Bangla replacement.";
         ::InvalidateRect(window_, nullptr, FALSE);
@@ -388,6 +415,7 @@ LRESULT CALLBACK LayoutEditorWindow::window_proc(HWND window,
     if (message == WM_NCCREATE) {
         const auto* create = reinterpret_cast<const CREATESTRUCTW*>(l_param);
         self = static_cast<LayoutEditorWindow*>(create->lpCreateParams);
+        self->window_ = window;
         ::SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
     }
     if (self == nullptr) {
