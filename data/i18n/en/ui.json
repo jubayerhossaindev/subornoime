@@ -144,17 +144,6 @@
     "key.backspace": "Backspace",
     "key.enter": "Enter"
   },
-  "toast": {
-    "settings_saved": "Settings saved",
-    "layout_switched": "Layout: {layout}",
-    "font_changed": "Font: {font}",
-    "encoding_unicode": "Encoding: Unicode",
-    "encoding_bijoy": "Encoding: Bijoy ANSI",
-    "profile_enabled": "Suborno Bangla typing is enabled",
-    "profile_disabled": "Suborno Bangla typing is disabled",
-    "learnt_cleared": "Learnt words cleared",
-    "language_changed": "Interface language changed"
-  },
   "error": {
     "code_line": "Error: {code}",
     "license_locate_failed": "Suborno could not locate the license document.",
@@ -187,7 +176,6 @@
   "common": {
     "close": "Close",
     "menu_popup": "Suborno menu",
-    "notification": "Suborno notification",
     "app_name": "Suborno"
   }
 }
