@@ -2188,6 +2188,47 @@ if ($null -ne $layoutEditor) {
     }
     Add-Result 'LAYOUT-editor-preview' 'Changing ASCII test input refreshes the accessible live-preview text' $previewDetail $previewPassed
 
+    $rulePersisted = $false
+    $ruleDetail = 'Auto-Correct editor controls were unavailable'
+    if ($editElements.Count -ge 3) {
+        $testRuleKey = "uia_rule_$PID"
+        $testRuleValue = 'পরীক্ষা'
+        try {
+            $keyValuePattern = $editElements[1].GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $replacementValuePattern = $editElements[2].GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $keyValuePattern.SetValue($testRuleKey)
+            $replacementValuePattern.SetValue($testRuleValue)
+            $addRuleButton = $layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition) |
+                Where-Object { $_.Current.Name -eq 'Add Rule' } | Select-Object -First 1
+            if ($null -eq $addRuleButton) {
+                throw 'Add Rule button is not exposed.'
+            }
+            $addRulePattern = $addRuleButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $addRulePattern.Invoke()
+            $dictionaryPath = Join-Path $env:APPDATA 'Suborno\dictionaries\ac.json'
+            $dictionaryExists = Test-Path -LiteralPath $dictionaryPath -PathType Leaf
+            if ($dictionaryExists) {
+                $dictionary = Get-Content -LiteralPath $dictionaryPath -Raw | ConvertFrom-Json
+                $storedRule = $dictionary.PSObject.Properties[$testRuleKey]
+                $rulePersisted = ($null -ne $storedRule) -and ([string]$storedRule.Value -eq $testRuleValue)
+                $ruleDetail = "fileExists=True keyPresent=$($null -ne $storedRule) valueMatches=$rulePersisted"
+                if ($null -ne $storedRule) {
+                    $dictionary.PSObject.Properties.Remove($testRuleKey)
+                    $serialized = $dictionary | ConvertTo-Json -Depth 8
+                    [System.IO.File]::WriteAllText(
+                        $dictionaryPath,
+                        $serialized + [Environment]::NewLine,
+                        [System.Text.UTF8Encoding]::new($false))
+                }
+            } else {
+                $ruleDetail = "dictionary file not found: $dictionaryPath"
+            }
+        } catch {
+            $ruleDetail = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'LayoutEditorAutoCorrectPersistence' -Exception $_.Exception
+        }
+    }
+    Add-Result 'LAYOUT-autocorrect-persist' 'Add Rule writes the custom Roman-to-Bangla correction to the per-user dictionary' $ruleDetail $rulePersisted
+
     $layoutSnapshot = Try-GetElementSnapshot $layoutEditor
     if ($layoutSnapshot.Success -and $layoutSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
         [void][Suborno.Audit.Native]::SendMessage($layoutSnapshot.NativeWindowHandle, $wmClose, [IntPtr]::Zero, [IntPtr]::Zero)

@@ -345,6 +345,9 @@
     ],
     "SYNCTYPE-copy-ip": [
       "SYNC-COPY-01"
+    ],
+    "LAYOUT-autocorrect-persist": [
+      "LAY-AUTOCORRECT-01"
     ]
   }
 }
