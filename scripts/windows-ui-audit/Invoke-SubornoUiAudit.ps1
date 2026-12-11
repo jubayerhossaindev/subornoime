@@ -1514,18 +1514,32 @@ foreach ($page in 'sidebar.general', 'sidebar.interface', 'sidebar.topbar', 'sid
                 $lifecycleOk = $false
                 $lifecycleNote += '; old General page probe was not captured from the active General page'
             } else {
-                # Reuse the TogglePattern COM object captured while the
-                # General page was live. This exercises IToggleProvider's
-                # get_ToggleState callback after the page generation changes.
-                # Reacquiring a pattern from the old AutomationElement here
-                # can return PatternUnsupported from UIA's refreshed pattern
-                # metadata without reaching the stale-provider callback.
-                $oldToggleState = Try-ReadCapturedToggleState -Pattern $generalControlProbePattern -AutomationId 'action.remember-layout'
-                if ($oldToggleState.Success -or $oldToggleState.Category -ne 'ElementUnavailable') {
+                # Retain and invoke the COM TogglePattern captured while the
+                # General page was live. A Current.ToggleState read can be
+                # served from the UIA client's cached property snapshot, so the
+                # lifecycle contract is verified with a real mutating provider
+                # call and an independent check that the active Interface page
+                # was not changed by the stale General-page proxy.
+                $interfaceProbe = Try-FindById $settings 'action.show-candidate-window'
+                $interfaceBefore = Try-GetToggleState -El $interfaceProbe -AutomationId 'action.show-candidate-window'
+                $staleToggle = Try-TogglePattern -Pattern $generalControlProbePattern -AutomationId 'action.remember-layout'
+                $interfaceAfter = Try-GetToggleState -El $interfaceProbe -AutomationId 'action.show-candidate-window'
+                $staleToggleIsNotAvailable = (-not $staleToggle.Success) -and ($staleToggle.Category -eq 'ElementUnavailable') -and ($staleToggle.HResult -eq 0x80040201 -or $staleToggle.Error -like '*ElementNotAvailableException*')
+                $activePageUnchanged = $interfaceBefore.Success -and $interfaceAfter.Success -and ($interfaceBefore.State -eq $interfaceAfter.State)
+                if (-not $staleToggleIsNotAvailable -or -not $activePageUnchanged) {
+                    # Recover test state if an incorrectly accepted stale
+                    # provider toggled the live Interface checkbox.
+                    if ($interfaceBefore.Success -and $interfaceAfter.Success -and $interfaceBefore.State -ne $interfaceAfter.State) {
+                        $freshInterfaceProbe = Try-FindById $settings 'action.show-candidate-window'
+                        $freshInterfacePattern = Try-GetTogglePattern -El $freshInterfaceProbe -AutomationId 'action.show-candidate-window'
+                        if ($freshInterfacePattern.Success) {
+                            [void](Try-TogglePattern -Pattern $freshInterfacePattern.Pattern -AutomationId 'action.show-candidate-window')
+                        }
+                    }
                     $lifecycleOk = $false
-                    $lifecycleNote += "; old general control did not become ElementUnavailable (rid=$generalControlProbeRid success=$($oldToggleState.Success) cat=$($oldToggleState.Category) diagnostic=[$($oldToggleState.Error)])"
+                    $lifecycleNote += "; stale General Toggle rejected=$staleToggleIsNotAvailable category=$($staleToggle.Category) HRESULT=0x$('{0:X8}' -f $staleToggle.HResult); active Interface state unchanged=$activePageUnchanged"
                 } else {
-                    $lifecycleNote += "; oldTab=ElementUnavailable(rid=$generalControlProbeRid); shellRidStable=True"
+                    $lifecycleNote += "; stale General Toggle=ElementUnavailable(0x80040201); active Interface state unchanged=True; shellRidStable=True"
                 }
             }
         }
