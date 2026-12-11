@@ -58,9 +58,8 @@ VersionInfoDescription=Suborno Windows Application Setup
 VersionInfoProductName=Suborno
 VersionInfoCompany={#MyAppPublisher}
 LicenseFile=..\..\THIRD_PARTY_NOTICES.md
-; Per-machine installation is REQUIRED: the TSF text service is registered
-; machine-wide (regsvr32 into HKCR, {commonappdata} shared tree), which only
-; an elevated installation can do. User settings stay strictly per-user —
+; Per-machine installation keeps the application and shared resources
+; available to all local accounts. User settings stay strictly per-user —
 ; the application writes only under the running user's RoamingAppData
 ; (SHGetKnownFolderPath FOLDERID_RoamingAppData), never a shared or
 ; installer-context location. Inno's "per-user areas used with admin"
@@ -86,6 +85,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#MyBuildDir}\Release\Suborno.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The standalone host owns Bengali typing. It uses a low-level keyboard hook
+; and Unicode injection, so Windows keeps only the user's existing keyboard.
+Source: "{#MyBuildDir}\Release\SubornoStandalone.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyBuildDir}\Release\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 ; The About dialog opens LICENSE and THIRD_PARTY_NOTICES.md from the
 ; installation directory, and Documentation points at the README on the web;
@@ -98,7 +101,6 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 ; files only ENABLES the Bangla UI — it can never break the English one.
 Source: "..\..\data\i18n\en\ui.json"; DestDir: "{app}\data\i18n\en"; Flags: ignoreversion
 Source: "..\..\data\i18n\bn\ui.json"; DestDir: "{app}\data\i18n\bn"; Flags: ignoreversion
-Source: "{#MyBuildDir}\Release\suborno_windows_tsf.dll"; DestDir: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Flags: ignoreversion
 ; legacy reference IME compatibility data: the phonetic autocorrect dictionary and the
 ; Khipro mim layout specification. The engines load them from the shared
 ; data tree first (then the per-user override paths, then these bundled
@@ -122,12 +124,12 @@ Name: "{commonappdata}\Suborno\assets\layout-icons"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\assets\layout-icons\layouts"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\dictionaries"; Permissions: users-readexec
 Name: "{commonappdata}\Suborno\layouts"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf"; Permissions: users-readexec
-Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"; Permissions: users-readexec
 
 [InstallDelete]
 Type: files; Name: "{app}\suborno_windows_tsf.dll"
+; Remove TSF binaries left by earlier versions after their registration is
+; unregistered in CurStepChanged(ssInstall).
+Type: files; Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll"
 Type: files; Name: "{app}\THIRD_PARTY_NOTICES.md"
 Type: files; Name: "{app}\LICENSE"
 Type: files; Name: "{app}\README.md"
@@ -146,21 +148,17 @@ Name: "{autodesktop}\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{ap
 Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\Suborno"; Filename: "{app}\Suborno.exe"; IconFilename: "{app}\Suborno.exe"; Tasks: quicklaunchicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
-[UninstallRun]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterSubornoTsf"
-
 [UninstallDelete]
 Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf\{#MyArchitecture}"
 Type: dirifempty; Name: "{commonappdata}\Suborno\components\tsf"
 Type: dirifempty; Name: "{commonappdata}\Suborno\components"
 
 [Run]
-; runasoriginaluser: launch the app in the ORIGINAL (usually non-elevated)
-; user's context instead of the elevated installer context. The first run
-; then creates the settings tree under the actual end user's profile — with
-; separate admin credentials this is a DIFFERENT account than the installer's
-; — and never inside an administrator's profile.
-Filename: "{app}\Suborno.exe"; Description: "Launch Suborno"; Flags: postinstall nowait runasoriginaluser skipifsilent
+; Start the independent typing host first. It does not register any Windows
+; input profile; Bangla typing is toggled with Ctrl+Alt+B or its tray menu.
+Filename: "{app}\SubornoStandalone.exe"; Description: "Start Suborno Bangla typing"; Flags: postinstall nowait runasoriginaluser skipifsilent
+; The settings/topbar application remains a separate user-facing desktop app.
+Filename: "{app}\Suborno.exe"; Description: "Launch Suborno settings"; Flags: postinstall nowait runasoriginaluser skipifsilent
 
 [Code]
 
@@ -387,27 +385,6 @@ begin
     end;
   end;
 
-
-  if CurStep = ssPostInstall then begin
-
-    if not Exec(
-      ExpandConstant('{sys}\regsvr32.exe'),
-      '/s "' +
-      ExpandConstant(
-        '{commonappdata}\Suborno\components\tsf\{#MyArchitecture}\suborno_windows_tsf.dll'
-      ) +
-      '"',
-      '',
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode
-    ) or (ResultCode <> 0) then begin
-
-      RaiseException(
-        'Unable to register the Suborno TSF input service.'
-      );
-    end;
-  end;
 end;
 
 
