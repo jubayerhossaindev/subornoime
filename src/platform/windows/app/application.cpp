@@ -12,7 +12,6 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
-#include <msctf.h>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -21,7 +20,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-#include <wil/com.h>
 #include <windowsx.h>
 
 #include "persistence/atomic_file.hpp"
@@ -34,7 +32,7 @@
 #include "suborno/platform/windows/app/ui_accessibility.hpp"
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
-#include "suborno/platform/windows/tsf/guids.hpp"
+#include "../standalone/standalone_tray.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -157,64 +155,123 @@ constexpr std::array<LayoutOption, 7> layouts{{
     {"national", L"National"},
 }};
 
-HRESULT get_profiles(wil::com_ptr<ITfInputProcessorProfiles>& profiles) {
-    return ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                              nullptr,
-                              CLSCTX_INPROC_SERVER,
-                              IID_PPV_ARGS(profiles.put()));
-}
-
 HRESULT profile_enabled(bool& enabled) {
     enabled = false;
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
+    const HWND host = ::FindWindowW(
+        suborno::platform::windows::standalone::standalone_tray_window_class,
+        suborno::platform::windows::standalone::standalone_tray_window_title);
+    if (host == nullptr) {
+        return S_OK;
+    }
+
+    DWORD_PTR response = FALSE;
+    if (::SendMessageTimeoutW(
+            host,
+            suborno::platform::windows::standalone::standalone_query_enabled_message,
+            0,
+            0,
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            1000,
+            &response) == 0) {
+        const DWORD error = ::GetLastError();
+        return HRESULT_FROM_WIN32(error != ERROR_SUCCESS ? error : ERROR_TIMEOUT);
+    }
+    enabled = response != FALSE;
+    return S_OK;
+}
+
+HRESULT launch_standalone_host(HWND& host) {
+    host = nullptr;
+    std::wstring application_path;
+    HRESULT result = executable_path(application_path);
     if (FAILED(result)) {
         return result;
     }
-    BOOL is_enabled = FALSE;
-    result = profiles->IsEnabledLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::get_suborno_profile_language_id(),
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        &is_enabled);
-    if (SUCCEEDED(result)) {
-        enabled = is_enabled != FALSE;
+
+    const std::filesystem::path standalone_path =
+        std::filesystem::path(application_path).parent_path() / L"SubornoStandalone.exe";
+    std::error_code filesystem_error;
+    if (!std::filesystem::is_regular_file(standalone_path, filesystem_error)
+        || filesystem_error) {
+        return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     }
-    return result;
+
+    std::wstring command_line = L"\"" + standalone_path.wstring() + L"\"";
+    STARTUPINFOW startup_info{};
+    startup_info.cb = sizeof(startup_info);
+    PROCESS_INFORMATION process_info{};
+    if (::CreateProcessW(nullptr,
+                         command_line.data(),
+                         nullptr,
+                         nullptr,
+                         FALSE,
+                         CREATE_UNICODE_ENVIRONMENT,
+                         nullptr,
+                         standalone_path.parent_path().c_str(),
+                         &startup_info,
+                         &process_info) == FALSE) {
+        return HRESULT_FROM_WIN32(::GetLastError());
+    }
+    ::CloseHandle(process_info.hThread);
+    ::CloseHandle(process_info.hProcess);
+
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        host = ::FindWindowW(
+            suborno::platform::windows::standalone::standalone_tray_window_class,
+            suborno::platform::windows::standalone::standalone_tray_window_title);
+        if (host != nullptr) {
+            return S_OK;
+        }
+        ::Sleep(50);
+    }
+    return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
 }
 
 HRESULT set_profile_enabled(bool enabled) {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    const HRESULT result = get_profiles(profiles);
+    HWND host = ::FindWindowW(
+        suborno::platform::windows::standalone::standalone_tray_window_class,
+        suborno::platform::windows::standalone::standalone_tray_window_title);
+    if (host == nullptr) {
+        if (!enabled) {
+            return S_OK;
+        }
+        const HRESULT launch_result = launch_standalone_host(host);
+        if (FAILED(launch_result)) {
+            return launch_result;
+        }
+    }
+
+    bool current_enabled = false;
+    HRESULT result = profile_enabled(current_enabled);
+    if (FAILED(result) || current_enabled == enabled) {
+        return result;
+    }
+
+    DWORD_PTR ignored = 0;
+    if (::SendMessageTimeoutW(
+            host,
+            suborno::platform::windows::standalone::standalone_toggle_message,
+            0,
+            0,
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            1000,
+            &ignored) == 0) {
+        const DWORD error = ::GetLastError();
+        return HRESULT_FROM_WIN32(error != ERROR_SUCCESS ? error : ERROR_TIMEOUT);
+    }
+
+    bool updated_enabled = false;
+    result = profile_enabled(updated_enabled);
     if (FAILED(result)) {
         return result;
     }
-    return profiles->EnableLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService,
-        suborno::platform::windows::get_suborno_profile_language_id(),
-        suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-        enabled ? TRUE : FALSE);
+    return updated_enabled == enabled ? S_OK : HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
 }
 
 HRESULT refresh_active_profile() {
-    wil::com_ptr<ITfInputProcessorProfiles> profiles;
-    HRESULT result = get_profiles(profiles);
-    if (FAILED(result)) {
-        return result;
-    }
-
-    LANGID language = 0;
-    GUID profile = GUID_NULL;
-    result = profiles->GetActiveLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, &language, &profile);
-    if (result == S_FALSE) {
-        return S_OK;
-    }
-    if (FAILED(result)) {
-        return result;
-    }
-    return profiles->ActivateLanguageProfile(
-        suborno::platform::windows::CLSID_SubornoTextService, language, profile);
+    // Suborno's keyboard host follows the active layout in the shared settings
+    // file. Windows' language/profile state is deliberately left untouched.
+    return S_OK;
 }
 
 HRESULT executable_path(std::wstring& path) {
@@ -282,13 +339,21 @@ HRESULT write_startup_preference(bool enabled) {
 
     LONG result = ERROR_SUCCESS;
     if (enabled) {
-        std::wstring path;
-        const HRESULT path_result = executable_path(path);
+        std::wstring application_path;
+        const HRESULT path_result = executable_path(application_path);
         if (FAILED(path_result)) {
             ::RegCloseKey(key);
             return path_result;
         }
-        const std::wstring command = L"\"" + path + L"\" --startup";
+        const std::filesystem::path standalone_path =
+            std::filesystem::path(application_path).parent_path() / L"SubornoStandalone.exe";
+        std::error_code filesystem_error;
+        if (!std::filesystem::is_regular_file(standalone_path, filesystem_error)
+            || filesystem_error) {
+            ::RegCloseKey(key);
+            return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+        }
+        const std::wstring command = L"\"" + standalone_path.wstring() + L"\"";
         result = ::RegSetValueExW(key,
                                   startup_value,
                                   0,
@@ -3993,7 +4058,7 @@ class Application final : public ui_access::ElementSource {
     }
 
     void refresh_status() {
-        // The status line reflects the REAL Windows input-method state.
+        // Reflect the independent Suborno keyboard host, not Windows language state.
 
         bool enabled = false;
         const HRESULT result = profile_enabled(enabled);
@@ -4014,10 +4079,10 @@ class Application final : public ui_access::ElementSource {
                 enabled
                     ? ui::text(
                           "settings.status.enabled",
-                          L"Suborno is enabled in Windows input methods. Current layout: {layout}.")
+                          L"Suborno Bangla typing is enabled. Current layout: {layout}.")
                     : ui::text(
                           "settings.status.disabled",
-                          L"Suborno is disabled in Windows input methods. Current layout: {layout}."),
+                          L"Suborno Bangla typing is disabled. Current layout: {layout}."),
                 L"{layout}",
                 layout_name);
         }
@@ -4049,13 +4114,6 @@ class Application final : public ui_access::ElementSource {
                                 L"Could not save the selected keyboard layout."),
                        E_FAIL);
             return;
-        }
-        const HRESULT refresh_result = refresh_active_profile();
-        if (FAILED(refresh_result)) {
-            show_error(window_,
-                       ui::text("error.profile_refresh_after_layout",
-                                L"Layout saved, but Windows could not refresh the active profile."),
-                       refresh_result);
         }
         refresh_status();
         if (osk_ != nullptr) {
@@ -4121,7 +4179,7 @@ class Application final : public ui_access::ElementSource {
         if (SUCCEEDED(profile_enabled(enabled_now))) {
             show_toast(
                 enabled_now ? "toast.profile_enabled" : "toast.profile_disabled",
-                enabled_now ? L"Suborno is enabled in Windows" : L"Suborno is disabled in Windows",
+                enabled_now ? L"Suborno Bangla typing is enabled" : L"Suborno Bangla typing is disabled",
                 enabled_now ? ToastKind::success : ToastKind::warning);
         }
     }
@@ -4221,8 +4279,8 @@ class Application final : public ui_access::ElementSource {
         const HRESULT result = profile_enabled(enabled);
         const wchar_t* toggle_label =
             SUCCEEDED(result) && enabled
-                ? ui::text("topbar.menu.disable", L"Disable Suborno in Windows")
-                : ui::text("topbar.menu.enable", L"Enable Suborno in Windows");
+                ? ui::text("topbar.menu.disable", L"Disable Bangla typing")
+                : ui::text("topbar.menu.enable", L"Enable Bangla typing");
         ::AppendMenuW(
             menu, MF_STRING, menu_show_topbar, ui::text("topbar.menu.show_topbar", L"Show Topbar"));
         ::CheckMenuItem(menu,
