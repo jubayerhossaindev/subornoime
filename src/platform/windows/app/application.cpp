@@ -2480,12 +2480,26 @@ class Application final : public ui_access::ElementSource {
         {
             UiControl dropdown = make_dropdown(action_theme_dropdown, 410, 300);
             dropdown.dropdown_items = {
-                ui::text("settings.ui_theme.suborno_dark", L"Suborno Dark"),
-                ui::text("settings.ui_theme.suborno_light", L"Suborno Light"),
+                ui::text("settings.ui_theme.default", L"Suborno Default"),
+                ui::text("settings.ui_theme.air", L"Suborno Air"),
+                ui::text("settings.ui_theme.blue", L"Suborno Blue"),
+                ui::text("settings.ui_theme.classic", L"Suborno Classic"),
+                ui::text("settings.ui_theme.cream", L"Suborno Cream"),
+                ui::text("settings.ui_theme.glass", L"Suborno Glass"),
+                ui::text("settings.ui_theme.light", L"Suborno Light"),
+                ui::text("settings.ui_theme.mist", L"Suborno Mist"),
+                ui::text("settings.ui_theme.pearl", L"Suborno Pearl"),
+                ui::text("settings.ui_theme.silk", L"Suborno Silk"),
                 ui::text("settings.ui_theme.system", L"System (Windows)")};
-            dropdown.dropdown_index = staged_.ui.theme_id == "suborno-light" ? 1
-                                      : staged_.ui.theme_id == "system"      ? 2
-                                                                             : 0;
+            const std::array<std::string_view, 10> theme_ids{
+                "suborno-dark", "suborno-air", "suborno-blue", "suborno-classic",
+                "suborno-cream", "suborno-glass", "suborno-light", "suborno-mist",
+                "suborno-pearl", "suborno-silk"};
+            const auto selected_theme =
+                std::find(theme_ids.begin(), theme_ids.end(), staged_.ui.theme_id);
+            dropdown.dropdown_index = selected_theme != theme_ids.end()
+                                          ? static_cast<int>(selected_theme - theme_ids.begin())
+                                          : staged_.ui.theme_id == "system" ? 10 : 0;
             interface_page.push_back(std::move(dropdown));
         }
         {
@@ -2846,11 +2860,16 @@ class Application final : public ui_access::ElementSource {
             apply_font_choice(chosen);
             rebuild = true;
             break;
-        case action_theme_dropdown:
-            staged_.ui.theme_id = chosen == 1   ? "suborno-light"
-                                  : chosen == 2 ? "system"
-                                                : "suborno-dark";
+        case action_theme_dropdown: {
+            constexpr std::array<std::string_view, 11> theme_ids{
+                "suborno-dark", "suborno-air", "suborno-blue", "suborno-classic",
+                "suborno-cream", "suborno-glass", "suborno-light", "suborno-mist",
+                "suborno-pearl", "suborno-silk", "system"};
+            if (chosen >= 0 && chosen < static_cast<int>(theme_ids.size())) {
+                staged_.ui.theme_id = theme_ids[static_cast<std::size_t>(chosen)];
+            }
             break;
+        }
         case action_ui_language:
             staged_.ui.language = chosen == 1 ? "en" : chosen == 2 ? "bn" : "system";
             break;
@@ -3835,6 +3854,7 @@ class Application final : public ui_access::ElementSource {
         // Content panel outline.
 
         const RECT panel = design_rect(208, 56, 512, 496);
+        ui::fill_rounded(device_context, panel, ui::theme_surface_card(), scaled(8));
         ui::frame_rounded(device_context, panel, ui::theme_separator(), scaled(8));
 
         // Controls.
