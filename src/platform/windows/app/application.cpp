@@ -3687,6 +3687,12 @@ class Application final : public ui_access::ElementSource {
         if (osk_ != nullptr) {
             osk_->refresh_labels();
         }
+        if (layout_editor_ != nullptr) {
+            layout_editor_->refresh_theme();
+        }
+        if (sync_type_ != nullptr) {
+            sync_type_->refresh_theme();
+        }
     }
 
     // Loads the locale table for the interface language, clears the per-key
@@ -4551,6 +4557,56 @@ class Application final : public ui_access::ElementSource {
         host.open_about = [this]() {
             open_about();
         };
+        host.open_layout_editor = [this]() {
+            show_layout_editor();
+        };
+        host.open_sync_type = [this]() {
+            show_sync_type();
+        };
+        host.open_documentation = [this]() {
+            open_web_link(window_, documentation_url,
+                          ui::text("error.documentation_open_failed",
+                                   L"Suborno could not open the documentation."));
+        };
+        host.open_license = [this]() {
+            open_about();
+        };
+        host.clear_learnt_words = [this]() {
+            clear_learnt_words_from_ui();
+        };
+        host.themes = []() {
+            return std::vector<std::pair<std::string, std::wstring>>{
+                {"suborno-dark", ui::text("settings.ui_theme.default", L"Suborno Default")},
+                {"suborno-air", ui::text("settings.ui_theme.air", L"Suborno Air")},
+                {"suborno-blue", ui::text("settings.ui_theme.blue", L"Suborno Blue")},
+                {"suborno-classic", ui::text("settings.ui_theme.classic", L"Suborno Classic")},
+                {"suborno-cream", ui::text("settings.ui_theme.cream", L"Suborno Cream")},
+                {"suborno-glass", ui::text("settings.ui_theme.glass", L"Suborno Glass")},
+                {"suborno-light", ui::text("settings.ui_theme.light", L"Suborno Light")},
+                {"suborno-mist", ui::text("settings.ui_theme.mist", L"Suborno Mist")},
+                {"suborno-pearl", ui::text("settings.ui_theme.pearl", L"Suborno Pearl")},
+                {"suborno-silk", ui::text("settings.ui_theme.silk", L"Suborno Silk")},
+                {"system", ui::text("settings.ui_theme.system", L"System (Windows)")}
+            };
+        };
+        host.active_theme_id = [this]() {
+            return engine_->settings().ui.theme_id;
+        };
+        host.select_theme = [this](const std::string& theme_id) {
+            select_theme(theme_id);
+        };
+        host.candidate_window_visible = [this]() {
+            return engine_->settings().ui.show_candidate_window;
+        };
+        host.toggle_candidate_window = [this]() {
+            toggle_candidate_window();
+        };
+        host.next_word_prediction_enabled = [this]() {
+            return engine_->settings().ui.next_word_prediction_enabled;
+        };
+        host.toggle_next_word_prediction = [this]() {
+            toggle_next_word_prediction();
+        };
         host.fonts = []() {
             return bangla_font_options();
         };
@@ -4607,6 +4663,124 @@ class Application final : public ui_access::ElementSource {
 
     void open_about() {
         show_about_dialog(instance_, window_);
+    }
+
+    void setup_layout_editor() {
+        if (layout_editor_ != nullptr || engine_ == nullptr) {
+            return;
+        }
+        LayoutEditorWindow::Host host;
+        host.layouts = []() {
+            std::vector<std::pair<std::string, std::wstring>> options;
+            options.reserve(layouts.size());
+            for (const LayoutOption& layout : layouts) {
+                options.emplace_back(layout.id, layout.name);
+            }
+            return options;
+        };
+        host.active_layout_id = [this]() {
+            return engine_->active_layout_id();
+        };
+        host.preview = [this](std::string_view layout_id, std::string_view roman) {
+            if (roman.empty()) {
+                return std::wstring{};
+            }
+            auto session = engine_->create_session_for_layout(layout_id);
+            if (session == nullptr) {
+                return std::wstring{};
+            }
+            static_cast<void>(session->append_utf8(roman));
+            const auto snapshot = session->snapshot();
+            return utf8_to_wide(snapshot.preedit_utf8);
+        };
+        host.select_layout = [this](const std::string& layout_id) {
+            save_layout(layout_id.c_str());
+        };
+        host.add_autocorrect_rule = [](const std::string& input,
+                                       const std::string& replacement,
+                                       std::wstring& error) {
+            return persist_autocorrect_rule(input, replacement, error);
+        };
+
+        auto editor = std::make_unique<LayoutEditorWindow>();
+        if (editor->create(instance_, std::move(host))) {
+            layout_editor_ = std::move(editor);
+        } else {
+            ::OutputDebugStringW(L"Suborno: the keyboard layout editor could not be created.\n");
+        }
+    }
+
+    void show_layout_editor() {
+        if (layout_editor_ == nullptr) {
+            setup_layout_editor();
+        }
+        if (layout_editor_ != nullptr) {
+            layout_editor_->show();
+        }
+    }
+
+    void setup_sync_type() {
+        if (sync_type_ != nullptr) {
+            return;
+        }
+        auto window = std::make_unique<SyncTypeWindow>();
+        if (window->create(instance_)) {
+            sync_type_ = std::move(window);
+        } else {
+            ::OutputDebugStringW(L"Suborno: the SyncType window could not be created.\n");
+        }
+    }
+
+    void show_sync_type() {
+        if (sync_type_ == nullptr) {
+            setup_sync_type();
+        }
+        if (sync_type_ != nullptr) {
+            sync_type_->show();
+        }
+    }
+
+    void select_theme(const std::string& theme_id) {
+        auto settings = engine_->settings();
+        settings.ui.theme_id = theme_id;
+        if (engine_->save_settings(settings) != suborno::settings::SettingsStatus::ok) {
+            show_error(window_, ui::text("error.settings_save_failed",
+                                         L"Suborno could not save the selected theme."),
+                       HRESULT_FROM_WIN32(ERROR_WRITE_FAULT));
+            return;
+        }
+        staged_ = engine_->settings();
+        apply_theme(theme_id);
+        build_pages();
+        ::InvalidateRect(window_, nullptr, TRUE);
+    }
+
+    void toggle_candidate_window() {
+        auto settings = engine_->settings();
+        settings.ui.show_candidate_window = !settings.ui.show_candidate_window;
+        if (engine_->save_settings(settings) != suborno::settings::SettingsStatus::ok) {
+            show_error(window_, ui::text("error.settings_save_failed",
+                                         L"Suborno could not save the suggestion-bar setting."),
+                       HRESULT_FROM_WIN32(ERROR_WRITE_FAULT));
+            return;
+        }
+        staged_ = engine_->settings();
+        build_pages();
+        ::InvalidateRect(window_, nullptr, TRUE);
+    }
+
+    void toggle_next_word_prediction() {
+        auto settings = engine_->settings();
+        settings.ui.next_word_prediction_enabled = !settings.ui.next_word_prediction_enabled;
+        if (engine_->save_settings(settings) != suborno::settings::SettingsStatus::ok) {
+            show_error(window_, ui::text("error.settings_save_failed",
+                                         L"Suborno could not save next-word prediction."),
+                       HRESULT_FROM_WIN32(ERROR_WRITE_FAULT));
+            return;
+        }
+        staged_ = engine_->settings();
+        build_pages();
+        ::InvalidateRect(window_, nullptr, TRUE);
     }
 
     void setup_osk() {
@@ -4838,6 +5012,8 @@ class Application final : public ui_access::ElementSource {
     NOTIFYICONDATAW tray_data_{};
     std::unique_ptr<suborno::core::Engine> engine_;
     std::unique_ptr<OskWindow> osk_;
+    std::unique_ptr<LayoutEditorWindow> layout_editor_;
+    std::unique_ptr<SyncTypeWindow> sync_type_;
     bool encoding_hotkey_registered_ = false;
     HWND active_dropdown_popup_ = nullptr;
     int active_dropdown_control_ = -1;
