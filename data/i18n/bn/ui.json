@@ -111,7 +111,17 @@
     "status.disabled": "সুবর্ণ বাংলা টাইপিং বন্ধ আছে। বর্তমান লেআউট: {layout}।",
     "status.unavailable": "সুবর্ণ কিবোর্ড হোস্ট চালু নেই (কোড {code})।",
     "status.word_enabled": "সক্রিয়",
-    "status.word_disabled": "নিষ্ক্রিয়"
+    "status.word_disabled": "নিষ্ক্রিয়",
+    "ui_theme.default": "সুবর্ণ ডিফল্ট",
+    "ui_theme.air": "সুবর্ণ এয়ার",
+    "ui_theme.blue": "সুবর্ণ ব্লু",
+    "ui_theme.classic": "সুবর্ণ ক্লাসিক",
+    "ui_theme.cream": "সুবর্ণ ক্রিম",
+    "ui_theme.glass": "সুবর্ণ গ্লাস",
+    "ui_theme.light": "সুবর্ণ লাইট",
+    "ui_theme.mist": "সুবর্ণ মিস্ট",
+    "ui_theme.pearl": "সুবর্ণ পার্ল",
+    "ui_theme.silk": "সুবর্ণ সিল্ক"
   },
   "about": {
     "dialog.title": "সুবর্ণ সম্পর্কে",
