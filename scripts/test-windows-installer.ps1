@@ -26,11 +26,7 @@ if ($signature.Status -notin @('Valid', 'NotSigned')) {
 $installDirectory = Join-Path $env:ProgramFiles 'Suborno'
 $installDirectoryX86 = Join-Path ${env:ProgramFiles(x86)} 'Suborno'
 $programDataDirectory = Join-Path $env:ProgramData 'Suborno'
-$serviceDirectory = Join-Path $programDataDirectory 'components\tsf\x64'
-$serviceDirectoryX86 = Join-Path $programDataDirectory 'components\tsf\x86'
-$serviceBuild = Join-Path $PWD 'build\windows-msvc\Release\suborno_windows_tsf.dll'
-$service = Join-Path $serviceDirectory 'suborno_windows_tsf.dll'
-$serviceX86 = Join-Path $serviceDirectoryX86 'suborno_windows_tsf.dll'
+$legacyServiceBuild = Join-Path $PWD 'build\windows-msvc\Release\suborno_windows_tsf.dll'
 $userDataDirectory = Join-Path $env:APPDATA 'Suborno'
 $userDictionary = Join-Path $userDataDirectory 'dictionaries\user_candidates.db'
 $userLearnt = Join-Path $userDataDirectory 'dictionaries\suborno_learnt_bn'
@@ -62,6 +58,7 @@ function Assert-CleanInstallDirectory {
         'LICENSE',
         'README.md',
         'Suborno.exe',
+        'SubornoStandalone.exe',
         'THIRD_PARTY_NOTICES.md'
     )
     $actualFiles = @(Get-ChildItem -LiteralPath $Path -Force -File |
@@ -90,7 +87,7 @@ function Assert-CleanInstallDirectory {
     }
     # The installer intentionally ships the UI locale files under data/i18n.
     # Validate that exact directory tree instead of incorrectly requiring a flat install.
-    $expectedDirectories = @('data')
+    $expectedDirectories = @('data', 'fonts')
     $actualDirectories = @(Get-ChildItem -LiteralPath $Path -Force -Directory |
         Sort-Object Name | Select-Object -ExpandProperty Name)
     if (($actualDirectories -join '|') -ne ($expectedDirectories -join '|')) {
@@ -135,19 +132,84 @@ function Get-SubornoUninstallerPath {
     return $uninstallers[0].FullName
 }
 
-function Assert-ServiceDeployment {
-    param([string]$Path, [string]$Architecture)
+function Assert-NoSubornoTsfProfile {
+    if (Test-Path -LiteralPath $classKey) {
+        throw 'Suborno unexpectedly registered a Windows TSF input profile.'
+    }
+    $tsfDirectory = Join-Path $programDataDirectory 'components\tsf'
+    if (Test-Path -LiteralPath $tsfDirectory) {
+        $remainingTsfFiles = @(Get-ChildItem -LiteralPath $tsfDirectory -Force -Recurse -File)
+        if ($remainingTsfFiles.Count -gt 0) {
+            throw "Legacy TSF payload remains after migration: $($remainingTsfFiles.FullName -join ', ')"
+        }
+    }
+}
 
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw "The TSF service is missing from ProgramData: $Path"
+function Assert-StandaloneDeployment {
+    $standalone = Join-Path $installDirectory 'SubornoStandalone.exe'
+    if (-not (Test-Path -LiteralPath $standalone -PathType Leaf)) {
+        throw "The independent typing host was not installed: $standalone"
     }
-    $serviceFiles = @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Force -File)
-    if ($serviceFiles.Count -ne 1 -or $serviceFiles[0].Name -ne 'suborno_windows_tsf.dll') {
-        throw "Unexpected ProgramData service files: $($serviceFiles.Name -join ', ')"
+    $fonts = Join-Path $installDirectory 'fonts'
+    if (-not (Test-Path -LiteralPath $fonts -PathType Container)) {
+        throw "Standalone preview fonts are missing: $fonts"
     }
-    $registeredPath = (Get-Item -LiteralPath $classRegistration).GetValue('')
-    if ([IO.Path]::GetFullPath($registeredPath) -ne [IO.Path]::GetFullPath($Path)) {
-        throw "The TSF COM server points to the wrong file: $registeredPath"
+    if (@(Get-ChildItem -LiteralPath $fonts -Force -File -Recurse).Count -eq 0) {
+        throw 'Standalone preview font directory is empty.'
+    }
+}
+
+if (-not ('SubornoNativeWindow' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SubornoNativeWindow {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr FindWindow(string className, string windowName);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}
+'@
+}
+
+function Assert-StandaloneHostToggle {
+    $standalonePath = Join-Path $installDirectory 'SubornoStandalone.exe'
+    $process = Start-Process -FilePath $standalonePath -PassThru
+    $window = [IntPtr]::Zero
+    try {
+        for ($attempt = 0; $attempt -lt 100; $attempt++) {
+            if ($process.HasExited) {
+                throw "Standalone typing host exited during startup with code $($process.ExitCode)."
+            }
+            $window = [SubornoNativeWindow]::FindWindow('SubornoStandaloneTray', 'Suborno Standalone')
+            if ($window -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($window -eq [IntPtr]::Zero) {
+            throw 'Standalone typing host did not create its control window.'
+        }
+
+        $enabled = [SubornoNativeWindow]::SendMessage($window, 0x8003, [IntPtr]::Zero, [IntPtr]::Zero)
+        if ($enabled.ToInt64() -ne 1) {
+            throw 'Standalone typing host did not start with Bangla typing enabled.'
+        }
+
+        [void][SubornoNativeWindow]::SendMessage($window, 0x8002, [IntPtr]::Zero, [IntPtr]::Zero)
+        $disabled = [SubornoNativeWindow]::SendMessage($window, 0x8003, [IntPtr]::Zero, [IntPtr]::Zero)
+        if ($disabled.ToInt64() -ne 0) {
+            throw 'Standalone typing host failed to disable through the settings IPC.'
+        }
+
+        [void][SubornoNativeWindow]::SendMessage($window, 0x8002, [IntPtr]::Zero, [IntPtr]::Zero)
+        $enabledAgain = [SubornoNativeWindow]::SendMessage($window, 0x8003, [IntPtr]::Zero, [IntPtr]::Zero)
+        if ($enabledAgain.ToInt64() -ne 1) {
+            throw 'Standalone typing host failed to re-enable through the settings IPC.'
+        }
+    } finally {
+        if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -205,7 +267,7 @@ if (Test-Path -LiteralPath $programDataDirectory) {
 }
 New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
 $legacyService = Join-Path $installDirectory 'suborno_windows_tsf.dll'
-Copy-Item -LiteralPath $serviceBuild -Destination $legacyService
+Copy-Item -LiteralPath $legacyServiceBuild -Destination $legacyService
 Copy-Item -LiteralPath (Join-Path $PWD 'THIRD_PARTY_NOTICES.md') `
     -Destination (Join-Path $installDirectory 'THIRD_PARTY_NOTICES.md')
 foreach ($legacyFile in @('sqlite3.dll', 'icuuc.dll', 'vcruntime140.dll', 'msvcp140.dll')) {
@@ -221,7 +283,9 @@ if ($legacyRegistration.ExitCode -ne 0) {
 Invoke-SubornoSetup -Path $installer
 $application = Join-Path $installDirectory 'Suborno.exe'
 Assert-CleanInstallDirectory -Path $installDirectory
-Assert-ServiceDeployment -Path $service -Architecture x64
+Assert-StandaloneDeployment
+Assert-NoSubornoTsfProfile
+Assert-StandaloneHostToggle
 Assert-SharedResourceDirectories
 
 $desktopShortcut = Join-Path $desktopDirectory 'Suborno.lnk'
@@ -239,7 +303,8 @@ Assert-UserDataInitialized
 
 Invoke-SubornoSetup -Path $installer
 Assert-CleanInstallDirectory -Path $installDirectory
-Assert-ServiceDeployment -Path $service -Architecture x64
+Assert-StandaloneDeployment
+Assert-NoSubornoTsfProfile
 
 $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 New-Item -Path $startupKey -Force | Out-Null
@@ -280,7 +345,7 @@ if (Test-Path -LiteralPath $installDirectory) {
     throw 'The pre-existing installer test directory could not be removed after its contents were verified empty.'
 }
 if (Test-Path -LiteralPath $programDataDirectory) {
-    throw 'Suborno service files remain in ProgramData after uninstall.'
+    throw 'Suborno shared resources remain in ProgramData after uninstall.'
 }
 Assert-UserDataPreserved
 if (Test-Path -LiteralPath $desktopShortcut) {
@@ -299,7 +364,7 @@ if (Get-ItemProperty -Path $startupKey -Name 'Suborno' -ErrorAction SilentlyCont
     throw 'Suborno sign-in startup entry remains after uninstall.'
 }
 
-Write-Host 'x64 install, upgrade, exact folder contents, shortcuts, TSF registration, GUI smoke, reinstall, and uninstall checks passed.'
+Write-Host 'x64 install, standalone host IPC, no-TSF-profile migration, exact folder contents, shortcuts, GUI smoke, reinstall, and uninstall checks passed.'
 
 # Phase 2: x86 and x64 must share ProgramData resources and the same AppData user data.
 if (-not (Test-Path -LiteralPath $installerX86 -PathType Leaf)) {
@@ -316,17 +381,14 @@ if (Test-Path -LiteralPath $installDirectoryX86) {
 Invoke-SubornoSetup -Path $installerX86
 $applicationX86 = Join-Path $installDirectoryX86 'Suborno.exe'
 Assert-CleanInstallDirectory -Path $installDirectoryX86
-Assert-ServiceDeployment -Path $serviceX86 -Architecture x86
+Assert-NoSubornoTsfProfile
 Assert-SharedResourceDirectories
 Assert-UserDataPreserved
 
 # Install x64 on top; both architectures must coexist with shared ProgramData resources.
 Invoke-SubornoSetup -Path $installer
 Assert-CleanInstallDirectory -Path $installDirectory
-Assert-ServiceDeployment -Path $service -Architecture x64
-if (-not (Test-Path -LiteralPath $serviceX86 -PathType Leaf)) {
-    throw 'The x86 TSF service was removed by the x64 installation.'
-}
+Assert-NoSubornoTsfProfile
 Assert-SharedResourceDirectories
 Assert-UserDataPreserved
 
@@ -354,9 +416,7 @@ if (Test-Path -LiteralPath $installDirectoryX86) {
 if (-not (Test-Path -LiteralPath $installDirectory)) {
     throw 'x64 installation directory was removed by the x86 uninstall.'
 }
-if (-not (Test-Path -LiteralPath $service -PathType Leaf)) {
-    throw 'The x64 TSF service was removed by the x86 uninstall.'
-}
+Assert-NoSubornoTsfProfile
 Assert-SharedResourceDirectories
 Assert-UserDataPreserved
 
@@ -395,5 +455,5 @@ if (Get-ItemProperty -Path $startupKey -Name 'Suborno' -ErrorAction SilentlyCont
     throw 'Suborno sign-in startup entry remains after uninstall.'
 }
 
-Write-Host 'x86 co-existence, shared ProgramData preservation, per-architecture uninstall, and last-architecture cleanup checks passed.'
+Write-Host 'x86 co-existence, no-TSF-profile migration, shared ProgramData preservation, per-architecture uninstall, and last-architecture cleanup checks passed.'
 Write-Host 'All installer checks passed.'
