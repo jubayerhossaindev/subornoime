@@ -18,5 +18,6 @@ target_link_libraries(suborno_phonetic PUBLIC
     suborno_layout_sessions
     suborno_candidates
     suborno_compat
+    suborno_borno_compat
 )
 suborno_configure_target(suborno_phonetic)

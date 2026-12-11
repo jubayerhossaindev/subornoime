@@ -19,6 +19,7 @@ add_executable(suborno_unit_tests
     unit/key_event_test.cpp
     unit/suborno_classic_layout_test.cpp
     unit/suborno_smart_layout_test.cpp
+    unit/avro_phonetic_layout_test.cpp
     unit/khipro_layout_test.cpp
     unit/phonetic_candidate_test.cpp
     unit/phonetic_tokenizer_test.cpp
