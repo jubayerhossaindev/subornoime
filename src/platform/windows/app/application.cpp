@@ -155,6 +155,8 @@ constexpr std::array<LayoutOption, 7> layouts{{
     {"national", L"National"},
 }};
 
+HRESULT executable_path(std::wstring& path);
+
 HRESULT profile_enabled(bool& enabled) {
     enabled = false;
     const HWND host = ::FindWindowW(
