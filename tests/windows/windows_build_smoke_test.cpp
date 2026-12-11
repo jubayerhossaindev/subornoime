@@ -276,7 +276,7 @@ TEST(WindowsTsfContractTest, RejectsUnknownClassesAndBalancesServerLocks) {
     EXPECT_EQ(factory->LockServer(FALSE), E_UNEXPECTED);
 }
 
-TEST(WindowsTsfContractTest, RegistersAndUnregistersTheUserUiLanguageHostedBengaliProfile) {
+TEST(WindowsTsfContractTest, KeepsOneSwitcherEntryAndMigratesLegacyLayoutProfiles) {
     if (!is_process_elevated()) {
         GTEST_SKIP() << "This test performs real Windows COM/TSF registration. "
                         "Run the test from an elevated terminal to exercise registration.";
@@ -284,42 +284,140 @@ TEST(WindowsTsfContractTest, RegistersAndUnregistersTheUserUiLanguageHostedBenga
 
     ComApartment apartment;
     ASSERT_TRUE(apartment.initialized());
-    EXPECT_NE(suborno::platform::windows::get_suborno_profile_language_id(), 0);
-    EXPECT_EQ(suborno::platform::windows::get_suborno_profile_language_id(),
-              ::GetUserDefaultUILanguage());
+    const LANGID language_id =
+        suborno::platform::windows::get_suborno_profile_language_id();
+    ASSERT_NE(language_id, 0);
+    EXPECT_EQ(language_id, ::GetUserDefaultUILanguage());
 
-    DllUnregisterServer();
-    const HRESULT registered = DllRegisterServer();
-    EXPECT_EQ(registered, S_OK);
+    // Start from a clean registration, then recreate the six-profile layout
+    // shape shipped by the retired integration build. The production
+    // unregistration path must remove every profile owned by this CLSID.
+    EXPECT_EQ(DllUnregisterServer(), S_OK);
+    ASSERT_EQ(DllRegisterServer(), S_OK);
 
-    if (SUCCEEDED(registered)) {
-        wil::com_ptr<ITfInputProcessorProfiles> profiles;
-        const HRESULT profiles_result = ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
-                                                           nullptr,
-                                                           CLSCTX_INPROC_SERVER,
-                                                           IID_PPV_ARGS(profiles.put()));
-        EXPECT_EQ(profiles_result, S_OK);
-        if (SUCCEEDED(profiles_result)) {
-            wil::unique_bstr description;
-            const HRESULT description_result = profiles->GetLanguageProfileDescription(
-                suborno::platform::windows::CLSID_SubornoTextService,
-                suborno::platform::windows::get_suborno_profile_language_id(),
-                suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-                description.put());
-            EXPECT_EQ(description_result, S_OK);
-            if (SUCCEEDED(description_result) && description.get() != nullptr) {
-                EXPECT_STREQ(description.get(), L"Suborno (Bengali)");
-                BOOL enabled = FALSE;
-                EXPECT_EQ(profiles->IsEnabledLanguageProfile(
-                              suborno::platform::windows::CLSID_SubornoTextService,
-                              suborno::platform::windows::get_suborno_profile_language_id(),
-                              suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
-                              &enabled),
-                          S_OK);
-                EXPECT_NE(enabled, FALSE);
-            } else {
-                ADD_FAILURE() << "The registered language profile has no description.";
+    wil::com_ptr<ITfInputProcessorProfiles> profiles;
+    ASSERT_EQ(::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
+                                 nullptr,
+                                 CLSCTX_INPROC_SERVER,
+                                 IID_PPV_ARGS(profiles.put())),
+              S_OK);
+
+    constexpr GUID legacy_layout_profile_ids[] = {
+        {0x6a3019e1, 0xb48c, 0x4e3d, {0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x11}},
+        {0x6a3019e1, 0xb48c, 0x4e3d, {0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x12}},
+        {0x6a3019e1, 0xb48c, 0x4e3d, {0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x13}},
+        {0x6a3019e1, 0xb48c, 0x4e3d, {0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x14}},
+        {0x6a3019e1, 0xb48c, 0x4e3d, {0x8f, 0x72, 0x4b, 0x4b, 0x0a, 0x9d, 0x2f, 0x15}},
+    };
+    constexpr const wchar_t* legacy_layout_descriptions[] = {
+        L"Suborno - Classic",
+        L"Suborno - Smart",
+        L"Suborno - Khipro",
+        L"Suborno - Probhat",
+        L"Suborno - National",
+    };
+
+    wchar_t module_path[32768]{};
+    const HMODULE service_module = ::GetModuleHandleW(L"suborno_windows_tsf.dll");
+    ASSERT_NE(service_module, nullptr);
+    const DWORD module_path_length =
+        ::GetModuleFileNameW(service_module, module_path, static_cast<DWORD>(_countof(module_path)));
+    ASSERT_GT(module_path_length, 0U);
+    ASSERT_LT(module_path_length, static_cast<DWORD>(_countof(module_path)));
+
+    for (std::size_t index = 0;
+         index < _countof(legacy_layout_profile_ids);
+         ++index) {
+        const std::wstring description(legacy_layout_descriptions[index]);
+        EXPECT_EQ(profiles->AddLanguageProfile(
+                      suborno::platform::windows::CLSID_SubornoTextService,
+                      language_id,
+                      legacy_layout_profile_ids[index],
+                      description.c_str(),
+                      static_cast<ULONG>(description.size()),
+                      module_path,
+                      module_path_length,
+                      0),
+                  S_OK) << "Unable to seed legacy profile " << index;
+        EXPECT_EQ(profiles->EnableLanguageProfile(
+                      suborno::platform::windows::CLSID_SubornoTextService,
+                      language_id,
+                      legacy_layout_profile_ids[index],
+                      TRUE),
+                  S_OK) << "Unable to enable legacy profile " << index;
+    }
+
+    // This is the exact upgrade/uninstall operation used by the installer.
+    // It must clear the five legacy layout profiles and the old phonetic one.
+    EXPECT_EQ(DllUnregisterServer(), S_OK);
+    EXPECT_EQ(DllRegisterServer(), S_OK);
+
+    wil::com_ptr<ITfInputProcessorProfiles> updated_profiles;
+    const HRESULT updated_profiles_result =
+        ::CoCreateInstance(CLSID_TF_InputProcessorProfiles,
+                           nullptr,
+                           CLSCTX_INPROC_SERVER,
+                           IID_PPV_ARGS(updated_profiles.put()));
+    EXPECT_EQ(updated_profiles_result, S_OK);
+
+    if (SUCCEEDED(updated_profiles_result)) {
+        wil::com_ptr<IEnumTfLanguageProfiles> language_profiles;
+        const HRESULT enumeration_result =
+            updated_profiles->EnumLanguageProfiles(language_id, language_profiles.put());
+        EXPECT_EQ(enumeration_result, S_OK);
+
+        if (SUCCEEDED(enumeration_result)) {
+            std::size_t suborno_profile_count = 0;
+            bool current_profile_found = false;
+            for (;;) {
+                TF_LANGUAGEPROFILE language_profile{};
+                ULONG fetched = 0;
+                const HRESULT next_result =
+                    language_profiles->Next(1, &language_profile, &fetched);
+                if (FAILED(next_result)) {
+                    ADD_FAILURE() << "TSF language-profile enumeration failed: 0x"
+                                  << std::hex << static_cast<unsigned long>(next_result);
+                    break;
+                }
+                if (fetched == 0) {
+                    break;
+                }
+                if (::IsEqualCLSID(language_profile.clsid,
+                                   suborno::platform::windows::CLSID_SubornoTextService)) {
+                    ++suborno_profile_count;
+                    current_profile_found =
+                        current_profile_found
+                        || ::IsEqualGUID(
+                            language_profile.guidProfile,
+                            suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI);
+                    EXPECT_EQ(language_profile.langid, language_id);
+                }
             }
+            EXPECT_EQ(suborno_profile_count, 1U)
+                << "The Windows input switcher must contain exactly one Suborno entry.";
+            EXPECT_TRUE(current_profile_found)
+                << "The sole Suborno entry must be the current single TSF profile.";
+        }
+
+        wil::unique_bstr description;
+        const HRESULT description_result = updated_profiles->GetLanguageProfileDescription(
+            suborno::platform::windows::CLSID_SubornoTextService,
+            language_id,
+            suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
+            description.put());
+        EXPECT_EQ(description_result, S_OK);
+        if (SUCCEEDED(description_result) && description.get() != nullptr) {
+            EXPECT_STREQ(description.get(), L"Suborno (Bengali)");
+            BOOL enabled = FALSE;
+            EXPECT_EQ(updated_profiles->IsEnabledLanguageProfile(
+                          suborno::platform::windows::CLSID_SubornoTextService,
+                          language_id,
+                          suborno::platform::windows::GUID_LANGUAGE_PROFILE_SUBORNO_BENGALI,
+                          &enabled),
+                      S_OK);
+            EXPECT_NE(enabled, FALSE);
+        } else {
+            ADD_FAILURE() << "The registered language profile has no description.";
         }
     }
 
