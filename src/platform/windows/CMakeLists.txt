@@ -45,6 +45,13 @@ configure_file(
     @ONLY
 )
 
+# Embed the copied UI's Per-Monitor-V2 manifest without replacing
+# the project's generated version resource or application icon.
+set(SUBORNO_APP_MANIFEST_RC "${CMAKE_CURRENT_BINARY_DIR}/suborno_app_manifest.rc")
+file(WRITE "${SUBORNO_APP_MANIFEST_RC}"
+    "1 24 \"${PROJECT_SOURCE_DIR}/src/platform/windows/app/Suborno.exe.manifest\"\n"
+)
+
 add_library(suborno_windows_tsf SHARED
     app_paths.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/suborno_tsf.rc"
@@ -93,6 +100,7 @@ endif()
 # production text composition continues to use suborno_core in the TSF DLL.
 add_executable(suborno_app WIN32
     "${CMAKE_CURRENT_BINARY_DIR}/suborno_app.rc"
+    "${SUBORNO_APP_MANIFEST_RC}"
     app_paths.cpp
     app/main.cpp
     app/AboutWindow.cpp
