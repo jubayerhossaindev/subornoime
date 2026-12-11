@@ -3,6 +3,7 @@ add_library(suborno_core STATIC
     project.cpp
     engine.cpp
     c_api.cpp
+    ui_strings.cpp
     diagnostics.cpp
 )
 target_include_directories(suborno_core PUBLIC "${PROJECT_SOURCE_DIR}/include")

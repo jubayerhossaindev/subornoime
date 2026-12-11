@@ -24,6 +24,7 @@ add_executable(suborno_unit_tests
     unit/phonetic_tokenizer_test.cpp
     unit/unicode_test.cpp
     unit/ui_functional_audit_test.cpp
+    unit/ui_strings_test.cpp
     unit/bijoy_test.cpp
     unit/engine_test.cpp
     unit/settings_test.cpp
