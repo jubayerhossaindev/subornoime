@@ -17,7 +17,8 @@ per-area results from `uia-results.json` + the traceability merge.
 | Text fields | validation + handling | **NOT APPLICABLE (pending runtime discovery)** — no text control kind in source |
 | OSK | every visible key | **BLOCKED** (invokable-count half runs; output half manual) |
 | Candidate window | selection + actual commit | **BLOCKED** (engine half executed on Linux) |
-| Topbar/Toast | all controls + notifications | **BLOCKED** |
+| Topbar | all controls | **BLOCKED** |
+| Transient toast popups | must not be created after actions | **BLOCKED pending the no-toast UIA assertion** |
 | Tray | all menu actions | **BLOCKED** |
 | Shortcuts | registered supported shortcuts | **BLOCKED** |
 | Keyboard/mouse events | applicable event types | **BLOCKED** |
