@@ -65,6 +65,8 @@ struct ThemePalette {
 
     COLORREF surface = 0;  ///< window/page/menu background
 
+    COLORREF surface_card = 0;  ///< inset settings/content panel
+
     COLORREF surface_topbar = 0;  ///< topbar pill background
 
     COLORREF surface_raised = 0;  ///< selected pill / resting control face
@@ -112,75 +114,122 @@ struct ThemePalette {
     COLORREF information = 0;  ///< informational accents (alias of accent)
 };
 
-// Measured dark palette (docs/research/UI_UX_REFERENCE_ANALYSIS.md §3).
+// BanglaIME's ten native Win32 themes, mapped into Suborno's semantic
+// token model. The reference values are retained; status and focus tokens
+// are added without changing the shared visual identity.
+constexpr ThemePalette make_banglaime_palette(COLORREF window,
+                                                COLORREF card,
+                                                COLORREF surface,
+                                                COLORREF hover,
+                                                COLORREF active,
+                                                COLORREF accent,
+                                                COLORREF accent_text,
+                                                COLORREF border,
+                                                COLORREF subtle_border,
+                                                COLORREF text,
+                                                COLORREF text_secondary,
+                                                COLORREF checkbox_bg,
+                                                COLORREF checkbox_border,
+                                                COLORREF checkbox_tick,
+                                                COLORREF slider_track,
+                                                COLORREF slider_thumb,
+                                                COLORREF wrench,
+                                                bool dark) noexcept {
+    return ThemePalette{
+        .surface = window,
+        .surface_card = card,
+        .surface_topbar = window,
+        .surface_raised = surface,
+        .surface_hover = hover,
+        .surface_pressed = active,
+        .text = text,
+        .text_inactive = text_secondary,
+        .accent = accent,
+        .accent_fill = accent,
+        .accent_hover = accent,
+        .on_accent = accent_text,
+        .accent_warm = wrench,
+        .separator = subtle_border,
+        .control_border = border,
+        .track = slider_track,
+        .focus = accent,
+        .success = dark ? RGB(108, 203, 95) : RGB(14, 122, 14),
+        .warning = dark ? RGB(252, 169, 56) : RGB(154, 91, 0),
+        .error = dark ? RGB(241, 112, 122) : RGB(177, 14, 14),
+        .information = accent,
+    };
+}
 
-/// New state/semantic tokens extend the measured set without changing it.
+// Default = BanglaIME's Borno Default palette.
+constexpr ThemePalette suborno_dark = make_banglaime_palette(
+    RGB(32, 32, 32), RGB(38, 38, 38), RGB(46, 46, 46), RGB(62, 62, 62),
+    RGB(68, 68, 68), RGB(66, 133, 244), RGB(255, 255, 255), RGB(72, 72, 72),
+    RGB(52, 52, 52), RGB(244, 244, 245), RGB(168, 168, 174), RGB(38, 38, 38),
+    RGB(98, 98, 102), RGB(244, 244, 245), RGB(56, 56, 58), RGB(248, 248, 250),
+    RGB(230, 106, 44), true);
 
-constexpr ThemePalette suborno_dark{
-    .surface = RGB(0x2C, 0x2C, 0x2C),
-    .surface_topbar = RGB(0x2B, 0x2B, 0x2B),
-    .surface_raised = RGB(0x38, 0x38, 0x38),
-    .surface_hover = RGB(0x33, 0x33, 0x33),
-    .surface_pressed = RGB(0x26, 0x26, 0x26),
-    .text = RGB(0xFF, 0xFF, 0xFF),
-    // Recomputed against the measured surface #2C2C2C: #8C8C8C measured only
+constexpr ThemePalette suborno_air = make_banglaime_palette(
+    RGB(30, 36, 46), RGB(37, 45, 58), RGB(46, 56, 72), RGB(60, 74, 94),
+    RGB(68, 84, 106), RGB(79, 163, 247), RGB(255, 255, 255), RGB(76, 92, 114),
+    RGB(54, 66, 84), RGB(240, 245, 252), RGB(166, 180, 198), RGB(38, 46, 60),
+    RGB(96, 114, 140), RGB(240, 245, 252), RGB(62, 76, 96), RGB(244, 248, 255),
+    RGB(240, 128, 64), true);
 
-    // 4.15:1, below the documented 4.5:1 floor. #969696 measures 4.72:1 and
+constexpr ThemePalette suborno_blue = make_banglaime_palette(
+    RGB(20, 30, 50), RGB(26, 40, 66), RGB(34, 52, 86), RGB(46, 70, 114),
+    RGB(54, 82, 132), RGB(59, 130, 246), RGB(255, 255, 255), RGB(64, 92, 140),
+    RGB(44, 66, 104), RGB(240, 246, 255), RGB(164, 184, 214), RGB(28, 42, 70),
+    RGB(82, 116, 170), RGB(240, 246, 255), RGB(48, 72, 116), RGB(245, 249, 255),
+    RGB(245, 130, 58), true);
 
-    // stays visually in the same weight class. PAIRING RULE: this token is
+constexpr ThemePalette suborno_classic = make_banglaime_palette(
+    RGB(40, 42, 44), RGB(48, 50, 53), RGB(58, 60, 64), RGB(74, 76, 82),
+    RGB(82, 85, 90), RGB(38, 166, 154), RGB(255, 255, 255), RGB(88, 92, 96),
+    RGB(66, 68, 72), RGB(242, 244, 246), RGB(176, 180, 184), RGB(48, 50, 53),
+    RGB(112, 116, 122), RGB(242, 244, 246), RGB(72, 75, 80), RGB(248, 250, 252),
+    RGB(235, 114, 52), true);
 
-    // valid on `surface` (and hover, 4.27:1 for large/secondary use) — every
+constexpr ThemePalette suborno_cream = make_banglaime_palette(
+    RGB(246, 241, 231), RGB(253, 250, 243), RGB(241, 234, 220), RGB(229, 220, 202),
+    RGB(220, 210, 190), RGB(66, 133, 244), RGB(255, 255, 255), RGB(206, 196, 176),
+    RGB(224, 216, 200), RGB(42, 36, 30), RGB(114, 104, 92), RGB(255, 253, 249),
+    RGB(172, 160, 140), RGB(42, 36, 30), RGB(212, 202, 184), RGB(66, 133, 244),
+    RGB(216, 94, 34), false);
 
-    // current consumer draws on those. If a future control ever sets
+constexpr ThemePalette suborno_glass = make_banglaime_palette(
+    RGB(24, 27, 34), RGB(31, 35, 44), RGB(40, 45, 56), RGB(54, 61, 76),
+    RGB(62, 70, 88), RGB(56, 189, 248), RGB(16, 24, 36), RGB(72, 82, 102),
+    RGB(48, 55, 68), RGB(242, 246, 252), RGB(164, 174, 190), RGB(32, 37, 47),
+    RGB(88, 98, 120), RGB(242, 246, 252), RGB(54, 62, 78), RGB(245, 248, 255),
+    RGB(240, 120, 56), true);
 
-    // secondary text on `surface_raised`, raise the token to #A6A6A6
+constexpr ThemePalette suborno_light = make_banglaime_palette(
+    RGB(243, 244, 246), RGB(255, 255, 255), RGB(236, 238, 242), RGB(224, 228, 234),
+    RGB(214, 220, 228), RGB(59, 130, 246), RGB(255, 255, 255), RGB(208, 212, 220),
+    RGB(226, 230, 236), RGB(24, 24, 27), RGB(100, 108, 118), RGB(255, 255, 255),
+    RGB(168, 174, 184), RGB(24, 24, 27), RGB(212, 216, 224), RGB(59, 130, 246),
+    RGB(220, 96, 36), false);
 
-    // (surface 5.74 / raised 4.82 / hover 5.19) instead of overriding locally.
+constexpr ThemePalette suborno_mist = make_banglaime_palette(
+    RGB(234, 240, 246), RGB(247, 250, 253), RGB(225, 233, 242), RGB(210, 222, 234),
+    RGB(198, 212, 228), RGB(37, 99, 235), RGB(255, 255, 255), RGB(194, 206, 220),
+    RGB(216, 226, 236), RGB(26, 36, 48), RGB(96, 112, 130), RGB(248, 251, 254),
+    RGB(156, 172, 190), RGB(26, 36, 48), RGB(200, 212, 226), RGB(37, 99, 235),
+    RGB(220, 98, 38), false);
 
-    .text_inactive = RGB(0x96, 0x96, 0x96),
-    .accent = RGB(0x58, 0x86, 0xFE),
-    .accent_fill = RGB(0x44, 0x6C, 0xE8),
-    .accent_hover = RGB(0x51, 0x78, 0xDE),
-    .on_accent = RGB(0xFF, 0xFF, 0xFF),
-    .accent_warm = RGB(0xE0, 0x6C, 0x3A),
-    .separator = RGB(0x3F, 0x3F, 0x3F),
-    .control_border = RGB(0x8C, 0x8C, 0x8C),
-    .track = RGB(0x27, 0x27, 0x27),
-    .focus = RGB(0x58, 0x86, 0xFE),
-    .success = RGB(0x6C, 0xCB, 0x5F),
-    .warning = RGB(0xFC, 0xA9, 0x38),
-    .error = RGB(0xF1, 0x70, 0x7A),
-    .information = RGB(0x58, 0x86, 0xFE),
-};
+constexpr ThemePalette suborno_pearl = make_banglaime_palette(
+    RGB(248, 247, 245), RGB(255, 255, 255), RGB(240, 238, 234), RGB(228, 225, 220),
+    RGB(218, 214, 208), RGB(79, 109, 245), RGB(255, 255, 255), RGB(214, 210, 204),
+    RGB(232, 229, 224), RGB(32, 30, 28), RGB(112, 108, 102), RGB(255, 255, 255),
+    RGB(178, 174, 168), RGB(32, 30, 28), RGB(218, 214, 208), RGB(79, 109, 245),
+    RGB(224, 98, 40), false);
 
-// Suborno light theme: same geometry, WCAG-friendly dark-on-light text and a
-
-/// slightly deeper accent so focus outlines stay visible on light surfaces.
-
-constexpr ThemePalette suborno_light{
-    .surface = RGB(0xF5, 0xF5, 0xF5),
-    .surface_topbar = RGB(0xFB, 0xFB, 0xFB),
-    .surface_raised = RGB(0xE9, 0xE9, 0xE9),
-    .surface_hover = RGB(0xE2, 0xE2, 0xE2),
-    .surface_pressed = RGB(0xD6, 0xD6, 0xD6),
-    .text = RGB(0x1F, 0x1F, 0x1F),
-    // Darkened from 0x6C to keep secondary text at >= 4.5:1 on 0xF5 surfaces.
-
-    .text_inactive = RGB(0x65, 0x65, 0x65),
-    .accent = RGB(0x35, 0x6F, 0xE3),
-    .accent_fill = RGB(0x35, 0x6F, 0xE3),
-    .accent_hover = RGB(0x2F, 0x64, 0xD0),
-    .on_accent = RGB(0xFF, 0xFF, 0xFF),
-    .accent_warm = RGB(0xE0, 0x6C, 0x3A),
-    .separator = RGB(0xD8, 0xD8, 0xD8),
-    .control_border = RGB(0x82, 0x82, 0x82),
-    .track = RGB(0xDE, 0xDE, 0xDE),
-    .focus = RGB(0x35, 0x6F, 0xE3),
-    .success = RGB(0x0E, 0x7A, 0x0E),
-    .warning = RGB(0x9A, 0x5B, 0x00),
-    .error = RGB(0xB1, 0x0E, 0x0E),
-    .information = RGB(0x35, 0x6F, 0xE3),
-};
+constexpr ThemePalette suborno_silk = make_banglaime_palette(
+    RGB(36, 33, 44), RGB(45, 41, 55), RGB(56, 51, 68), RGB(72, 66, 88),
+    RGB(82, 75, 100), RGB(129, 140, 248), RGB(255, 255, 255), RGB(86, 78, 104),
+    RGB(64, 58, 78), RGB(244, 242, 250), RGB(178, 172, 196), RGB(46, 42, 56),
+    RGB(108, 98, 130), RGB(244, 242, 250), RGB(70, 64, 86), RGB(248, 246, 255),
+    RGB(238, 118, 56), true);
 
 // Palette built from the active Windows High Contrast system colors. Custom
 
@@ -197,6 +246,7 @@ inline ThemePalette system_color_palette() noexcept {
     const COLORREF highlight = ::GetSysColor(COLOR_HIGHLIGHT);
     const COLORREF highlight_text = ::GetSysColor(COLOR_HIGHLIGHTTEXT);
     palette.surface = window;
+    palette.surface_card = ::GetSysColor(COLOR_3DFACE);
     palette.surface_topbar = window;
     palette.surface_raised = ::GetSysColor(COLOR_3DFACE);
     palette.surface_hover = ::GetSysColor(COLOR_3DFACE);
@@ -303,25 +353,37 @@ inline std::wstring& active_theme_id() noexcept {
 /// render; the saved value is untouched and resumes when HC is turned off.
 
 inline void set_active_theme(const std::wstring& theme_id) noexcept {
-    static const ThemePalette dark = suborno_dark;
-    static const ThemePalette light = suborno_light;
     active_theme_id() = theme_id;
     if (high_contrast_active()) {
         static ThemePalette high_contrast = system_color_palette();
         high_contrast = system_color_palette();  ///< re-read live system colors
-
         palette_slot() = &high_contrast;
         return;
     }
-    if (theme_id == L"suborno-light") {
-        palette_slot() = &light;
-        return;
+
+    const ThemePalette* selected = &suborno_dark;
+    if (theme_id == L"suborno-air") {
+        selected = &suborno_air;
+    } else if (theme_id == L"suborno-blue") {
+        selected = &suborno_blue;
+    } else if (theme_id == L"suborno-classic") {
+        selected = &suborno_classic;
+    } else if (theme_id == L"suborno-cream") {
+        selected = &suborno_cream;
+    } else if (theme_id == L"suborno-glass") {
+        selected = &suborno_glass;
+    } else if (theme_id == L"suborno-light") {
+        selected = &suborno_light;
+    } else if (theme_id == L"suborno-mist") {
+        selected = &suborno_mist;
+    } else if (theme_id == L"suborno-pearl") {
+        selected = &suborno_pearl;
+    } else if (theme_id == L"suborno-silk") {
+        selected = &suborno_silk;
+    } else if (theme_id == L"system") {
+        selected = windows_app_light_theme() ? &suborno_light : &suborno_dark;
     }
-    if (theme_id == L"system") {
-        palette_slot() = windows_app_light_theme() ? &light : &dark;
-        return;
-    }
-    palette_slot() = &dark;
+    palette_slot() = selected;
 }
 
 // Re-runs set_active_theme with the remembered theme id. Call this on
@@ -338,6 +400,9 @@ inline void refresh_active_theme() noexcept {
 
 inline COLORREF theme_surface() noexcept {
     return active_theme_palette().surface;
+}
+inline COLORREF theme_surface_card() noexcept {
+    return active_theme_palette().surface_card;
 }
 inline COLORREF theme_surface_topbar() noexcept {
     return active_theme_palette().surface_topbar;
