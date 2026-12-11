@@ -198,8 +198,11 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
                              row_keys[static_cast<std::size_t>(column)].width_units,
                              100);
         if (column == static_cast<int>(row_keys.size()) - 1) {
+            const int row_units = std::accumulate(
+                row_keys.begin(), row_keys.end(), 0,
+                [](int total, const OskKeyDef& key) { return total + key.width_units; });
             const int row_right = scaled(osk_padding)
-                                  + ::MulDiv(unit_width, key_units_total, 100)
+                                  + ::MulDiv(unit_width, row_units, 100)
                                   + gap_width * (static_cast<int>(row_keys.size()) - 1);
             width = row_right - x;
         }
@@ -230,8 +233,21 @@ struct OskWindow::OskWindowState : public ui_access::ElementSource {
     int window_width() const noexcept {
         const int unit_width = scaled(key_unit_width);
         const int gap_width = scaled(key_gap);
-        const int row_width = ::MulDiv(unit_width, key_units_total, 100)
-                              + gap_width * 13;
+        const int row_units = std::accumulate(
+            keyboard_rows.begin(), keyboard_rows.end(), 0,
+            [](int current_max, const auto& row) {
+                const int total = std::accumulate(
+                    row.begin(), row.end(), 0,
+                    [](int sum, const OskKeyDef& key) { return sum + key.width_units; });
+                return std::max(current_max, total);
+            });
+        const int maximum_columns = static_cast<int>(
+            std::max_element(keyboard_rows.begin(), keyboard_rows.end(),
+                             [](const auto& left, const auto& right) {
+                                 return left.size() < right.size();
+                             })->size());
+        const int row_width = ::MulDiv(unit_width, row_units, 100)
+                              + gap_width * (maximum_columns - 1);
         return scaled(osk_padding * 2) + row_width;
     }
 
