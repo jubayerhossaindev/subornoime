@@ -4728,8 +4728,11 @@ class Application final : public ui_access::ElementSource {
         LayoutEditorWindow::Host host;
         host.layouts = []() {
             std::vector<std::pair<std::string, std::wstring>> options;
-            options.reserve(layouts.size());
+            options.reserve(layouts.size() - 1U);
             for (const LayoutOption& layout : layouts) {
+                if (std::string_view(layout.id) == "english") {
+                    continue;
+                }
                 options.emplace_back(layout.id, layout.name);
             }
             return options;
