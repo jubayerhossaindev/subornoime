@@ -10,7 +10,7 @@ BLOCKED** — this file carries the source half of the reconciliation.
 
 Source of truth: `src/platform/windows/app/application.cpp` (settings pages,
 `CtrlKind`/`CtrlAction` enums at :87/:104), `topbar.cpp`, `menu_popup.cpp`,
-`osk_window.cpp`, `toast_window.cpp`, `ui_accessibility.cpp`
+`osk_window.cpp`, `ui_accessibility.cpp`
 (`IRawElementProviderSimple` custom provider exposing `AutomationId`,
 `Name`, `ControlType`, `IsEnabled`, `BoundingRectangle`).
 
@@ -22,7 +22,6 @@ Source of truth: `src/platform/windows/app/application.cpp` (settings pages,
 | Topbar | `topbar.cpp` | 4 zones: `zone.layout`, `zone.mode`, `zone.wrench`, `zone.close` | BLOCKED |
 | Settings (custom-drawn pages) | `application.cpp` | `sidebar.general/input/interface/topbar`, `page.N` controls, `action.save/cancel/close` | BLOCKED |
 | OSK | `osk_window.cpp` | invokable keys (harness asserts ≥37) | BLOCKED |
-| Toast | `toast_window.cpp` | `toast.message` | BLOCKED |
 | Menu popup (tray/topbar) | `menu_popup.cpp` | `menu.item.<index>` | BLOCKED |
 | Candidate window | `tsf/candidate_list_ui_element.cpp` | TSF `ITfCandidateListUIElement` provider | BLOCKED |
 
@@ -75,7 +74,7 @@ enumeration, both sliders driven min/mid/max via RangeValue, Save via UIA
 Invoke **and** via real mouse click (separate checks, both asserting the
 persisted settings file was rewritten), Cancel asserting the file unchanged,
 3 rapid Saves with process-liveness, About button count, OSK invokable count,
-topbar-zone visibility, toast presence after a live toggle, per-window PNG
+topbar-zone visibility, the no-toast assertion after Save, per-window PNG
 screenshots, envelope JSON merged into the traceability matrix by
 `scripts/layout_verify/merge_audit_results.py` (`functional/checkmap.json` —
 refuses unevidenced PASS upgrades).
