@@ -886,6 +886,7 @@ bool OskWindow::create(HINSTANCE instance, Host host) {
     window_state_->instance = instance;
     window_state_->host = std::move(host);
     window_state_->dpi = ui::system_dpi_for(nullptr);
+    window_state_->caps_lock = (::GetKeyState(VK_CAPITAL) & 1) != 0;
     window_state_->sync_mode_from_host();
 
     const int width = window_state_->window_width();

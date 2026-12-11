@@ -2129,7 +2129,18 @@ if ($null -ne $osk) {
     } catch {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskKeys' -Exception $_.Exception
     }
-    Add-Result 'OSK-elements' '36 invokable elements' ("$keyCount buttons" + $(if ($keyCount -lt 36 -and $script:lastUiaError -ne '') { " ($script:lastUiaError)" } else { '' })) ($keyCount -ge 36) $shotOsk
+    $keyNames = @()
+    try {
+        foreach ($key in $keys) {
+            $keyNames += [string]$key.Current.Name
+        }
+    } catch {
+        $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'OskKeyNames' -Exception $_.Exception
+    }
+    $requiredKeyNames = @('Tab', 'Caps Lock', 'Shift', 'Control', 'Backspace', 'Enter', 'Space')
+    $missingKeyNames = @($requiredKeyNames | Where-Object { $_ -notin $keyNames })
+    $oskFullKeyboardPassed = ($keyCount -eq 59) -and ($missingKeyNames.Count -eq 0)
+    Add-Result 'OSK-elements' '59 invokable elements for 56 QWERTY keys, two mode buttons and Close' "buttons=$keyCount missingSpecial=$($missingKeyNames -join ', ')" $oskFullKeyboardPassed $shotOsk
 } else {
     Add-Result 'OSK-open' 'OSK window opened via WM_COMMAND menu_osk' "NOT OPEN ($script:lastUiaError)" $false
 }
