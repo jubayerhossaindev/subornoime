@@ -111,7 +111,17 @@
     "status.disabled": "Suborno Bangla typing is disabled. Current layout: {layout}.",
     "status.unavailable": "Suborno keyboard host is unavailable (code {code}).",
     "status.word_enabled": "enabled",
-    "status.word_disabled": "disabled"
+    "status.word_disabled": "disabled",
+    "ui_theme.default": "Suborno Default",
+    "ui_theme.air": "Suborno Air",
+    "ui_theme.blue": "Suborno Blue",
+    "ui_theme.classic": "Suborno Classic",
+    "ui_theme.cream": "Suborno Cream",
+    "ui_theme.glass": "Suborno Glass",
+    "ui_theme.light": "Suborno Light",
+    "ui_theme.mist": "Suborno Mist",
+    "ui_theme.pearl": "Suborno Pearl",
+    "ui_theme.silk": "Suborno Silk"
   },
   "about": {
     "dialog.title": "About Suborno",
