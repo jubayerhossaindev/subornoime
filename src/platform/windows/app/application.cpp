@@ -10,6 +10,8 @@
 #include <commctrl.h>
 #include <cwchar>
 #include <exception>
+#include <fstream>
+#include <map>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -25,6 +27,8 @@
 #include "persistence/atomic_file.hpp"
 #include "suborno/core/engine.hpp"
 #include "suborno/platform/windows/app/menu_popup.hpp"
+#include "suborno/platform/windows/app/layout_editor_window.hpp"
+#include "suborno/platform/windows/app/sync_type_window.hpp"
 #include "suborno/platform/windows/app/osk_window.hpp"
 #include "suborno/platform/windows/app/resource.h"
 #include "suborno/platform/windows/app/topbar.hpp"
@@ -32,6 +36,8 @@
 #include "suborno/platform/windows/app/ui_theme.hpp"
 #include "suborno/platform/windows/app_paths.hpp"
 #include "../standalone/standalone_tray.hpp"
+#include "../../../layouts/compat/compat_dictionary_loader.hpp"
+#include "suborno/layout-api/input_session.hpp"
 #include "suborno_version.hpp"
 
 namespace suborno::platform::windows::app {
@@ -52,6 +58,104 @@ constexpr wchar_t releases_url[] = L"https://github.com/jubayerhossaingalaxy/SUB
 constexpr wchar_t documentation_url[] =
     L"https://github.com/jubayerhossaingalaxy/SUBORNOIME#readme";
 
+std::string escape_json_string(std::string_view value) {
+    std::string escaped;
+    escaped.reserve(value.size() + 8);
+    constexpr char hex[] = "0123456789abcdef";
+    for (const unsigned char byte : value) {
+        switch (byte) {
+        case '"': escaped += R"(\")"; break;
+        case '\\': escaped += R"(\\)"; break;
+        case '\b': escaped += R"(\b)"; break;
+        case '\f': escaped += R"(\f)"; break;
+        case '\n': escaped += R"(\n)"; break;
+        case '\r': escaped += R"(\r)"; break;
+        case '\t': escaped += R"(\t)"; break;
+        default:
+            if (byte < 0x20U) {
+                escaped += R"(\u00)";
+                escaped.push_back(hex[(byte >> 4U) & 0x0FU]);
+                escaped.push_back(hex[byte & 0x0FU]);
+            } else {
+                escaped.push_back(static_cast<char>(byte));
+            }
+            break;
+        }
+    }
+    return escaped;
+}
+
+bool persist_autocorrect_rule(const std::string& input,
+                              const std::string& replacement,
+                              std::wstring& error_message) {
+    if (input.empty() || replacement.empty()) {
+        error_message = L"Both the Roman trigger and Bangla replacement are required.";
+        return false;
+    }
+
+    auto& loader = DictionaryLoader::instance();
+    static_cast<void>(loader.load_corrections());
+    auto rules = loader.snapshot_corrections();
+    rules.insert_or_assign(input, replacement);
+
+    std::filesystem::path settings_path;
+    const HRESULT path_result = get_user_settings_path(settings_path);
+    if (FAILED(path_result)) {
+        error_message = L"Could not resolve the Suborno user-data directory.";
+        return false;
+    }
+    const std::filesystem::path directory = settings_path.parent_path() / L"dictionaries";
+    const std::filesystem::path destination = directory / L"ac.json";
+    std::error_code filesystem_error;
+    std::filesystem::create_directories(directory, filesystem_error);
+    if (filesystem_error) {
+        error_message = L"Could not create the user dictionaries folder.";
+        return false;
+    }
+
+    std::vector<std::pair<std::string, std::string>> ordered_rules(rules.begin(), rules.end());
+    std::sort(ordered_rules.begin(), ordered_rules.end(),
+              [](const auto& left, const auto& right) { return left.first < right.first; });
+    std::filesystem::path temporary = destination;
+    temporary += L".tmp-" + std::to_wstring(::GetCurrentProcessId());
+    {
+        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+        if (!stream.is_open()) {
+            error_message = L"Could not open the autocorrect dictionary for writing.";
+            return false;
+        }
+        stream << "{\n";
+        for (std::size_t index = 0; index < ordered_rules.size(); ++index) {
+            stream << "  \"" << escape_json_string(ordered_rules[index].first) << "\": \""
+                   << escape_json_string(ordered_rules[index].second) << "\"";
+            stream << (index + 1U == ordered_rules.size() ? "\n" : ",\n");
+        }
+        stream << "}\n";
+        stream.flush();
+        if (!stream.good()) {
+            stream.close();
+            std::filesystem::remove(temporary, filesystem_error);
+            error_message = L"Could not finish writing the autocorrect dictionary.";
+            return false;
+        }
+    }
+    if (::MoveFileExW(temporary.c_str(), destination.c_str(),
+                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == FALSE) {
+        const DWORD error = ::GetLastError();
+        std::filesystem::remove(temporary, filesystem_error);
+        error_message = L"Windows could not atomically replace the autocorrect dictionary.";
+        ::SetLastError(error);
+        return false;
+    }
+    DictionaryLoader::set_override_path(destination.wstring());
+    if (!loader.load_corrections(destination.wstring())) {
+        error_message = L"The custom rule was written, but the dictionary could not be reloaded.";
+        return false;
+    }
+    return true;
+}
+
+
 enum MenuId : UINT {
     menu_open = 2001,
     menu_toggle_input = 2002,
@@ -64,9 +168,15 @@ enum MenuId : UINT {
     menu_documentation = 2009,
     menu_clear_learnt = 2010,
     menu_about = 2011,
+    menu_layout_editor = 2012,
+    menu_sync_type = 2013,
     menu_layout_first = 2100,
     menu_font_default = 2200,
     menu_font_first = 2201,
+    menu_theme_first = 2300,
+    menu_suggestion_show = 2310,
+    menu_suggestion_next_word = 2311,
+    menu_learning_clear_words = 2320,
 };
 
 // Settings pages, in the reference sidebar order (General, Interface,
