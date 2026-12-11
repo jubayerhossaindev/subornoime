@@ -94,7 +94,6 @@ add_executable(suborno_app WIN32
     app/main.cpp
     app/menu_popup.cpp
     app/osk_window.cpp
-    app/toast_window.cpp
     app/topbar.cpp
     app/ui_accessibility.cpp
     tsf/guids.cpp
