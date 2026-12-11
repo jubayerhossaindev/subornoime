@@ -37,6 +37,12 @@ class DictionaryLoader {
     // True when `input` has an entry; `correction_text` receives the fix.
     bool lookup_correction(const std::string& input_text, std::string& correction_text);
     const std::unordered_map<std::string, std::string>& corrections_map() const;
+    // Returns a synchronized copy for editors/exporters. The legacy reference
+    // API above remains for existing single-threaded compatibility callers.
+    std::unordered_map<std::string, std::string> snapshot_corrections() const;
+    // Adds or replaces one correction in the live map. Persistence is owned
+    // by the desktop editor so this core loader remains filesystem-agnostic.
+    bool set_correction(std::string input_text, std::string correction_text);
     bool is_loaded() const {
         return is_loaded_;
     }
@@ -55,5 +61,5 @@ class DictionaryLoader {
 
     std::unordered_map<std::string, std::string> correction_by_input_text_;
     bool is_loaded_ = false;
-    std::mutex corrections_mutex_;
+    mutable std::mutex corrections_mutex_;
 };
