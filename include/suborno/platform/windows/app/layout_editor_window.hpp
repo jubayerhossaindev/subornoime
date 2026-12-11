@@ -47,6 +47,7 @@ class LayoutEditorWindow final {
     HWND window_ = nullptr;
     HWND layout_combo_ = nullptr;
     HWND input_edit_ = nullptr;
+    HWND preview_label_ = nullptr;
     HWND rule_key_edit_ = nullptr;
     HWND rule_value_edit_ = nullptr;
     HWND add_rule_button_ = nullptr;
