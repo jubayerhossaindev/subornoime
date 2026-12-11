@@ -45,7 +45,7 @@ class LayoutEditorWindow final {
 
     HINSTANCE instance_ = nullptr;
     HWND window_ = nullptr;
-    HWND layout_combo_ = nullptr;
+    std::vector<HWND> layout_buttons_;
     HWND input_edit_ = nullptr;
     HWND preview_label_ = nullptr;
     HWND rule_key_edit_ = nullptr;

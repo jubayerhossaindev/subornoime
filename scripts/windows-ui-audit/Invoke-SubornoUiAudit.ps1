@@ -2143,10 +2143,6 @@ if ($null -eq $layoutEditor) {
 if ($null -ne $layoutEditor) {
     $shotLayout = Save-WindowScreenshot 'LAYOUT-editor-open' $layoutEditor
     Add-Result 'LAYOUT-editor-open' 'Keyboard Layout Editor opens from the tools menu' 'SubornoLayoutEditorWindow visible' $true $shotLayout
-    $comboCondition = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-        [System.Windows.Automation.ControlType]::ComboBox
-    )
     $editCondition = New-Object System.Windows.Automation.PropertyCondition(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Edit
@@ -2159,20 +2155,20 @@ if ($null -ne $layoutEditor) {
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Text
     )
-    $comboCount = 0
     $editElements = @()
     $buttonCount = 0
     $previewElements = @()
     try {
-        $comboCount = $layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $comboCondition).Count
         $editElements = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $editCondition))
         $buttonCount = $layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition).Count
         $previewElements = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition))
     } catch {
         $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'LayoutEditorControls' -Exception $_.Exception
     }
-    $editorControlsPassed = ($comboCount -eq 1) -and ($editElements.Count -ge 3) -and ($buttonCount -ge 3) -and ($previewElements.Count -ge 1)
-    Add-Result 'LAYOUT-editor-controls' 'One layout ComboBox, three Edit fields, three action Buttons and accessible preview Text' "combos=$comboCount edits=$($editElements.Count) buttons=$buttonCount text=$($previewElements.Count)" $editorControlsPassed $shotLayout
+    $layoutPillCount = @($layoutEditor.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition) |
+        Where-Object { $_.Current.Name -notin @('Add Rule', 'Set Active Layout', 'Close') }).Count
+    $editorControlsPassed = ($layoutPillCount -ge 5) -and ($editElements.Count -ge 3) -and ($buttonCount -ge ($layoutPillCount + 3)) -and ($previewElements.Count -ge 1)
+    Add-Result 'LAYOUT-editor-controls' 'Five or more layout pills, three Edit fields, action Buttons and accessible preview Text' "layoutPills=$layoutPillCount edits=$($editElements.Count) buttons=$buttonCount text=$($previewElements.Count)" $editorControlsPassed $shotLayout
 
     $previewPassed = $false
     $previewDetail = 'preview input or accessible text was unavailable'
