@@ -192,6 +192,7 @@ HRESULT launch_standalone_host(HWND& host) {
 
     const std::filesystem::path standalone_path =
         std::filesystem::path(application_path).parent_path() / L"SubornoStandalone.exe";
+    const std::filesystem::path working_directory = standalone_path.parent_path();
     std::error_code filesystem_error;
     if (!std::filesystem::is_regular_file(standalone_path, filesystem_error)
         || filesystem_error) {
@@ -209,7 +210,7 @@ HRESULT launch_standalone_host(HWND& host) {
                          FALSE,
                          CREATE_UNICODE_ENVIRONMENT,
                          nullptr,
-                         standalone_path.parent_path().c_str(),
+                         working_directory.c_str(),
                          &startup_info,
                          &process_info) == FALSE) {
         return HRESULT_FROM_WIN32(::GetLastError());
@@ -4059,7 +4060,7 @@ class Application final : public ui_access::ElementSource {
             swprintf_s(code, _countof(code), L"0x%08lX", static_cast<unsigned long>(result));
             status_line_ =
                 ui::format_text(ui::text("settings.status.unavailable",
-                                         L"Windows input status is unavailable (code {code})."),
+                                         L"Suborno keyboard host is unavailable (code {code})."),
                                 L"{code}",
                                 code);
         } else {
@@ -4158,7 +4159,7 @@ class Application final : public ui_access::ElementSource {
         if (FAILED(result)) {
             show_error(window_,
                        ui::text("error.profile_toggle_failed",
-                                L"Could not update Suborno's Windows input-method status."),
+                                L"Could not update Suborno standalone typing status."),
                        result);
             return;
         }
@@ -4734,7 +4735,7 @@ class Application final : public ui_access::ElementSource {
     bool cancel_pressed_ = false;
     bool mouse_tracked_ = false;
     std::wstring status_line_;
-    // Live Windows input-method state for the status line color: enabled
+    // Live standalone typing state for the status line color: enabled
 
     // renders with the success token, disabled/unavailable with warning.
 
