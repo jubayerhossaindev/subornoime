@@ -275,3 +275,18 @@ bool DictionaryLoader::lookup_correction(const std::string& input_text,
 const std::unordered_map<std::string, std::string>& DictionaryLoader::corrections_map() const {
     return correction_by_input_text_;
 }
+
+std::unordered_map<std::string, std::string> DictionaryLoader::snapshot_corrections() const {
+    std::lock_guard<std::mutex> lock(corrections_mutex_);
+    return correction_by_input_text_;
+}
+
+bool DictionaryLoader::set_correction(std::string input_text, std::string correction_text) {
+    if (input_text.empty() || correction_text.empty()) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(corrections_mutex_);
+    correction_by_input_text_.insert_or_assign(std::move(input_text), std::move(correction_text));
+    is_loaded_ = true;
+    return true;
+}
