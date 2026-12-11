@@ -2289,8 +2289,56 @@ if ($null -ne $topbar) {
         $el = Try-FindById $topbar $zone
         [void](Assert-Element "TOP-$zone" $el $topbar 'Button')
     }
+
+    # Open the real tools popup with mouse input. Invoking the UIA pattern
+    # synchronously can block because the menu uses a nested Win32 message loop.
+    $wrenchMouseStatus = Invoke-MouseClickCenter -Id 'TOP-wrench-menu' -ContainerWindow $topbar -AutomationId 'zone.wrench' -FocusHwnd $settingsHost -ProcessId $process.Id
+    $toolsMenu = $null
+    if ($wrenchMouseStatus -eq 'OK') {
+        $toolsMenu = Wait-WindowByClass -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 3000 -PollMs 40 -FallbackRoot $root
+    }
+    $toolsMenuNames = @()
+    if ($null -ne $toolsMenu) {
+        try {
+            $menuListCondition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem
+            )
+            $menuListItems = $toolsMenu.FindAll([System.Windows.Automation.TreeScope]::Descendants, $menuListCondition)
+            foreach ($menuItem in $menuListItems) {
+                $toolsMenuNames += [string]$menuItem.Current.Name
+            }
+        } catch {
+            $script:lastUiaError = Format-UiaDiagnostic -Category (Classify-UiaException $_.Exception) -Operation 'TopbarToolsMenu' -Exception $_.Exception
+        }
+    }
+    $requiredTools = @(
+        'Settings…',
+        'On-Screen Keyboard…',
+        'Keyboard Layout Editor…',
+        'SyncType…',
+        'Quick Theme…',
+        'Suggestion Bar',
+        'Next Word Prediction',
+        'Clear Learnt Words…',
+        'Documentation',
+        'License & Credits…',
+        'About Suborno…'
+    )
+    $missingTools = @($requiredTools | Where-Object { $_ -notin $toolsMenuNames })
+    $toolsMenuPassed = ($null -ne $toolsMenu) -and ($missingTools.Count -eq 0)
+    Add-Result 'TOP-tools-menu' 'Wrench popup exposes Settings, OSK, Layout Editor, SyncType, Themes, Suggestions, Learning, Documentation, License and About' "mouse=$wrenchMouseStatus found=$($toolsMenuNames -join ' | ') missing=$($missingTools -join ', ')" $toolsMenuPassed
+
+    if ($null -ne $toolsMenu) {
+        $menuSnapshot = Try-GetElementSnapshot $toolsMenu
+        if ($menuSnapshot.Success -and $menuSnapshot.NativeWindowHandle -ne [IntPtr]::Zero) {
+            [void][Suborno.Audit.Native]::SendMessage($menuSnapshot.NativeWindowHandle, 0x0100, [IntPtr]27, [IntPtr]0)
+            [void](Wait-WindowClosed -ClassName 'SubornoMenuPopupWindow' -ProcessId $process.Id -TimeoutMs 1500)
+        }
+    }
 } else {
     Add-Result 'TOP-open' 'Topbar window opened via second_instance_show_topbar' "NOT OPEN ($script:lastUiaError)" $false
+    Add-Result 'TOP-tools-menu' 'Wrench popup exposes the complete BanglaIME tools menu' 'topbar window unavailable' $false
 }
 
 $envelope = [pscustomobject]@{

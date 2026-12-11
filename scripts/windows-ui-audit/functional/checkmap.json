@@ -348,6 +348,9 @@
     ],
     "LAYOUT-autocorrect-persist": [
       "LAY-AUTOCORRECT-01"
+    ],
+    "TOP-tools-menu": [
+      "TOP-TOOLS-01"
     ]
   }
 }
