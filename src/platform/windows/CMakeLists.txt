@@ -37,6 +37,13 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/suborno_app.rc"
     @ONLY
 )
+
+# Embed the project's Per-Monitor-V2 manifest in this one RC resource set.
+# Disable the linker's generated manifest so CVTRES never sees two ID=1
+# manifest resources and Windows loads the intended DPI-awareness declaration.
+file(APPEND "${CMAKE_CURRENT_BINARY_DIR}/suborno_app.rc"
+    "\n1 24 \"\${PROJECT_SOURCE_DIR}/src/platform/windows/app/Suborno.exe.manifest\"\n"
+)
 set(SUBORNO_FILE_TYPE VFT_DLL)
 set(SUBORNO_ORIGINAL_FILENAME "suborno_windows_tsf.dll")
 configure_file(
@@ -132,6 +139,7 @@ target_link_libraries(suborno_app PRIVATE
     Ws2_32.lib
 )
 suborno_configure_target(suborno_app)
+target_link_options(suborno_app PRIVATE "/MANIFEST:NO")
 
 # Optional zero-dependency standalone typing host (SubornoStandalone.exe):
 # WH_KEYBOARD_LL hook + SendInput Unicode injection driven by the same
